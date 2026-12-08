@@ -1,0 +1,40 @@
+import os
+
+import numpy as np
+import torch
+
+from evaluate import RandomPolicy, run_episode
+from swarm import scenarios
+from swarm.core import GridSwarm
+from swarm.mappo import MAPPO, MAPPOConfig, MAPPOPolicy
+
+
+def test_mappo_trains_and_reloads(tmp_path):
+    torch.set_num_threads(1)
+    sc = scenarios.get("colaborativo")
+    for critic in ("central", "local"):
+        m = MAPPO(sc, MAPPOConfig(critic=critic, n_envs=2, rollout=16, total_steps=64, epochs=1))
+        log = m.train(verbose=False)
+        assert all(np.isfinite(r).all() for r in np.array(log, dtype=float))
+        path = os.path.join(tmp_path, f"{critic}.pt")
+        m.save(path)
+        pol = MAPPOPolicy(path)
+        sim = GridSwarm(sc, seed=0)
+        sim.reset()
+        a = pol.act_all(sim)
+        assert a.shape == (sc.n_agents,) and ((0 <= a) & (a < 5)).all()
+
+
+def test_actor_generalizes_to_other_swarm_sizes(tmp_path):
+    """El actor es compartido y usa solo observaciones locales: sirve para cualquier N."""
+    m = MAPPO(scenarios.get("colaborativo"), MAPPOConfig(n_envs=1, rollout=8, total_steps=8, epochs=1))
+    path = os.path.join(tmp_path, "m.pt")
+    m.save(path)
+    r = run_episode(MAPPOPolicy(path), scenarios.get("show_luces"), seed=0)
+    assert 0 <= r["fraccion_en_meta"] <= 1
+
+
+def test_run_episode_metrics():
+    r = run_episode(RandomPolicy(), scenarios.get("dinamico"), seed=0)
+    assert r["tiempo_mision"] == 60 or r["exito"] == 1
+    assert r["colisiones"] >= 0 and r["ms_por_decision"] >= 0
