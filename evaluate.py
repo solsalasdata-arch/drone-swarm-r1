@@ -41,6 +41,7 @@ LABELS = {
     "ppo": "PPO (DRL)",
     "mappo": "MAPPO (DRL, CTDE)",
     "ippo": "IPPO (DRL, sin crítico central)",
+    "mappo_transferido": "MAPPO entrenado en 'colaborativo'",
     "astar": "A* reactivo",
     "astar_fijo": "A* plan fijo",
     "aleatorio": "Aleatorio",
@@ -107,9 +108,14 @@ def policies_for(scenario):
         from swarm.mappo import MAPPOPolicy
 
         extra = {}
+        own = os.path.join(MODELS_DIR, f"mappo_{scenario}_s0.pt")
+        if scenario != "colaborativo" and os.path.exists(own):
+            # Modelo entrenado en este mismo escenario + el de 'colaborativo' aplicado sin reentrenar
+            extra["mappo"] = MAPPOPolicy(own, deterministic=False)
+            extra["mappo_transferido"] = MAPPOPolicy(os.path.join(MODELS_DIR, "mappo_colaborativo_s0.pt"), deterministic=False)
         for algo in ("mappo", "ippo"):
             path = os.path.join(MODELS_DIR, f"{algo}_{MULTI_MODEL[scenario]}.pt")
-            if os.path.exists(path):
+            if algo not in extra and os.path.exists(path):
                 extra[algo] = MAPPOPolicy(path, deterministic=False)
         pols = {**extra, **pols}
     return cfg, pols
@@ -142,7 +148,7 @@ def statistics(df):
 
 COLORS = {  # paleta categórica en orden fijo
     "ppo": "#257de0", "mappo": "#257de0", "astar": "#f47230", "astar_fijo": "#00b894",
-    "aleatorio": "#f2a600", "ippo": "#ee7fac",
+    "aleatorio": "#f2a600", "ippo": "#ee7fac", "mappo_transferido": "#6a4ce2",
 }
 
 
@@ -162,7 +168,7 @@ def plot(summary, out_dir):
         sub = summary[summary.escenario.isin(scs) & (summary.metodo != "aleatorio")]
         if sub.empty:
             continue
-        methods = [m for m in ["ppo", "mappo", "ippo", "astar", "astar_fijo"] if m in set(sub.metodo)]
+        methods = [m for m in ["ppo", "mappo", "mappo_transferido", "ippo", "astar", "astar_fijo"] if m in set(sub.metodo)]
         fig, axes = plt.subplots(len(metrics), 1, figsize=(max(7, 1.3 * len(scs)), 9), sharex=True)
         x = np.arange(len(scs))
         w = 0.8 / len(methods)

@@ -3,7 +3,8 @@
 - estatico: un dron, obstáculos fijos.
 - dinamico: un dron, obstáculos fijos + obstáculos que se mueven.
 - ruido_gps / ruido_kalman: escenario dinámico con sensores ruidosos (H3).
-- colaborativo: 4 drones, metas en formación (espectáculo de luces), obstáculos dinámicos.
+- colaborativo: 4 drones con metas aleatorias y obstáculos dinámicos.
+- show_luces: 6 drones que despegan de una base y forman una V (caso de estudio).
 - no_visto_*: escenarios que no se usan en entrenamiento (H4).
 """
 from .core import RewardConfig, ScenarioConfig
@@ -46,8 +47,8 @@ SCENARIOS: dict[str, ScenarioConfig] = {
 
 SINGLE_TRAIN = ["estatico", "dinamico"]
 SINGLE_UNSEEN = ["no_visto_grande", "no_visto_muros", "no_visto_rapido"]
-MULTI_TRAIN = ["colaborativo"]
-MULTI_UNSEEN = ["show_luces", "no_visto_enjambre"]
+MULTI_TRAIN = ["colaborativo", "show_luces"]
+MULTI_UNSEEN = ["no_visto_enjambre"]
 
 
 def get(name: str) -> ScenarioConfig:
