@@ -334,25 +334,16 @@ class GridSwarm:
         """Ventana local centrada en el dron i (canales: estáticos+bordes, dinámicos ahora,
         dinámicos en el paso anterior —da la velocidad—, otros drones)."""
         r, w = self.cfg.view_radius, self.cfg.window
-        out = np.zeros((N_CHANNELS, w, w), dtype=np.float32)
         x0, y0 = self.pos[i]
-        size = self.cfg.size
-        dyn = self.dyn_mask()
-        dyn_prev = self.dyn_mask(previous=True)
         others = np.zeros_like(self.static)
         for j in range(self.n):
             if j != i:
                 others[self.pos[j][0], self.pos[j][1]] = True
-        for a in range(w):
-            for b in range(w):
-                x, y = x0 + a - r, y0 + b - r
-                if not (0 <= x < size and 0 <= y < size):
-                    out[0, a, b] = 1.0
-                    continue
-                out[0, a, b] = self.static[x, y]
-                out[1, a, b] = dyn[x, y]
-                out[2, a, b] = dyn_prev[x, y]
-                out[3, a, b] = others[x, y]
+        maps = np.stack([self.static, self.dyn_mask(), self.dyn_mask(previous=True), others]).astype(np.float32)
+        padded = np.zeros((N_CHANNELS, self.cfg.size + 2 * r, self.cfg.size + 2 * r), dtype=np.float32)
+        padded[0] = 1.0  # fuera de la grilla = obstáculo (borde)
+        padded[:, r:-r, r:-r] = maps
+        out = padded[:, x0 : x0 + w, y0 : y0 + w].copy()
         flip = self.cfg.sensor.lidar_flip_prob
         if flip > 0:
             out[:3] = noisy_lidar(out[:3], flip, self.rng)

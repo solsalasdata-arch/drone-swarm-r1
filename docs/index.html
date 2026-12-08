@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enjambre de drones: DRL vs A*</title>
+<style>
+  :root { --bg:#ffffff; --ink:#191919; --ink2:#666666; --grid:#e5e5e5; --static:#3c3c3c; --dyn:#8c8c8c; --panel:#f6f6f6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#333333; --static:#bdbdbd; --dyn:#7a7a7a; --panel:#232323; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:1100px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.sub { color:var(--ink2); margin:0 0 18px; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:end; background:var(--panel); padding:12px 14px; border-radius:8px; }
+  label { display:flex; flex-direction:column; font-size:12px; color:var(--ink2); gap:3px; }
+  select, button, input[type=range] { font:inherit; }
+  select, button { padding:5px 8px; border-radius:6px; border:1px solid var(--grid); background:var(--bg); color:var(--ink); }
+  button { cursor:pointer; min-width:84px; }
+  .views { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:18px; margin-top:18px; }
+  .view h2 { font-size:15px; margin:0 0 6px; display:flex; gap:8px; align-items:center; }
+  canvas { width:100%; height:auto; border-radius:6px; background:var(--bg); border:1px solid var(--grid); display:block; }
+  .stats { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--ink2); margin-top:6px; }
+  .stats b { color:var(--ink); font-variant-numeric: tabular-nums; }
+  .badge { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--grid); color:var(--ink2); }
+  .legend { display:flex; gap:18px; flex-wrap:wrap; font-size:13px; color:var(--ink2); margin-top:14px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .sw { width:14px; height:14px; display:inline-block; border-radius:3px; }
+  footer { margin-top:24px; font-size:13px; color:var(--ink2); }
+  #missing { display:none; padding:12px; border:1px solid var(--grid); border-radius:8px; margin-top:16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Enjambre de drones: aprendizaje por refuerzo vs A*</h1>
+  <p class="sub">Episodios reales grabados del simulador del Trabajo Final. Los dos paneles muestran el mismo escenario y la misma semilla, resuelto por dos métodos distintos.</p>
+
+  <div class="controls">
+    <label>Escenario <select id="scene"></select></label>
+    <label>Panel izquierdo <select id="mA"></select></label>
+    <label>Panel derecho <select id="mB"></select></label>
+    <label>Episodio <select id="ep"></select></label>
+    <label>Velocidad <input id="speed" type="range" min="1" max="20" value="6"></label>
+    <label>Paso <input id="scrub" type="range" min="0" max="60" value="0"></label>
+    <button id="play">Pausa</button>
+    <button id="restart">Reiniciar</button>
+  </div>
+  <div id="missing">No se encontró <code>episodios.js</code>. Generalo con <code>python export_episodes.py</code>.</div>
+
+  <div class="views">
+    <div class="view"><h2 id="tA"></h2><canvas id="cA" width="560" height="560"></canvas><div class="stats" id="sA"></div></div>
+    <div class="view"><h2 id="tB"></h2><canvas id="cB" width="560" height="560"></canvas><div class="stats" id="sB"></div></div>
+  </div>
+
+  <div class="legend">
+    <span><i class="sw" style="background:var(--static)"></i>Obstáculo fijo</span>
+    <span><i class="sw" style="background:var(--dyn);transform:rotate(45deg) scale(.8)"></i>Obstáculo móvil</span>
+    <span><i class="sw" style="border:3px solid #257de0"></i>Meta (mismo color que su dron)</span>
+    <span><i class="sw" style="background:#257de0;border-radius:50%"></i>Dron</span>
+    <span><i class="sw" style="border:1px solid #257de0;border-radius:50%"></i>Posición estimada por sensores</span>
+  </div>
+  <footer>Código: <code>swarm/</code> del repositorio drone-swarm-r1 · Datos: <code>docs/episodios.js</code> (generado con <code>export_episodes.py</code>).</footer>
+</main>
+<script src="episodios.js"></script>
+<script>
+const COLORS = ["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2","#ec4647"];
+const D = window.EPISODES;
+const $ = id => document.getElementById(id);
+let t = 0, playing = true, last = 0;
+
+function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function opts(sel, items){ sel.innerHTML = items.map(([v,l]) => `<option value="${v}">${l}</option>`).join(""); }
+
+function sceneChanged(){
+  const sc = D[$("scene").value];
+  const ms = Object.entries(sc.methods).map(([k,v]) => [k, v.label]);
+  opts($("mA"), ms); opts($("mB"), ms);
+  $("mA").value = ms[0][0];
+  $("mB").value = (ms.find(m => m[0] === "astar") || ms[1] || ms[0])[0];
+  const n = sc.methods[ms[0][0]].episodes.length;
+  opts($("ep"), [...Array(n).keys()].map(i => [i, `#${i+1}`]));
+  restart();
+}
+function current(which){
+  const sc = D[$("scene").value];
+  return sc.methods[$(which).value].episodes[+$("ep").value];
+}
+function restart(){ t = 0; playing = true; $("play").textContent = "Pausa"; update(); }
+
+function draw(canvas, sc, ep, k){
+  const g = canvas.getContext("2d"), n = sc.size, W = canvas.width, c = W / n;
+  const f = ep.frames[Math.min(k, ep.frames.length - 1)];
+  const px = (x,y) => [x*c + c/2, (n-1-y)*c + c/2];
+  g.clearRect(0,0,W,W);
+  g.strokeStyle = css("--grid"); g.lineWidth = 1;
+  for (let i=0;i<=n;i++){ g.beginPath(); g.moveTo(i*c,0); g.lineTo(i*c,W); g.moveTo(0,i*c); g.lineTo(W,i*c); g.stroke(); }
+  g.fillStyle = css("--static");
+  for (const [x,y] of ep.static){ const [a,b] = px(x,y); g.beginPath(); g.roundRect(a-c/2+2,b-c/2+2,c-4,c-4,4); g.fill(); }
+  g.fillStyle = css("--dyn");
+  for (const [x,y] of f.d){ const [a,b] = px(x,y), r = c/2-5; g.beginPath(); g.moveTo(a,b-r); g.lineTo(a+r,b); g.lineTo(a,b+r); g.lineTo(a-r,b); g.closePath(); g.fill(); }
+  ep.goals.forEach(([x,y],i) => { const [a,b] = px(x,y); g.strokeStyle = COLORS[i%8]; g.lineWidth = 3; g.beginPath(); g.roundRect(a-c/3,b-c/3,2*c/3,2*c/3,4); g.stroke(); });
+  for (let i=0;i<f.p.length;i++){
+    g.strokeStyle = COLORS[i%8]; g.lineWidth = 2; g.beginPath();
+    for (let s=0;s<=Math.min(k, ep.frames.length-1);s++){ const [a,b] = px(...ep.frames[s].p[i]); s ? g.lineTo(a,b) : g.moveTo(a,b); }
+    g.stroke();
+  }
+  f.p.forEach(([x,y],i) => {
+    const [a,b] = px(x,y);
+    g.fillStyle = COLORS[i%8]; g.beginPath(); g.arc(a,b,c/3-2,0,7); g.fill();
+    g.strokeStyle = css("--bg"); g.lineWidth = 2; g.stroke();
+    if (sc.sensor !== "perfecto"){ const [ea,eb] = px(...f.e[i]); g.strokeStyle = COLORS[i%8]; g.lineWidth = 1.5; g.beginPath(); g.arc(ea,eb,5,0,7); g.stroke(); }
+  });
+}
+function stats(el, sc, ep, k){
+  const f = ep.frames[Math.min(k, ep.frames.length-1)], end = k >= ep.frames.length-1;
+  const done = f.r.reduce((a,b)=>a+b,0);
+  const state = end ? (ep.success ? "Misión cumplida" : "Tiempo agotado") : "En curso";
+  el.innerHTML = `<span>Paso <b>${Math.min(k, ep.frames.length-1)}</b></span><span>En meta <b>${done}/${f.p.length}</b></span><span>Colisiones <b>${f.c}</b></span><span><b>${state}</b></span>`;
+}
+function update(){
+  const sc = D[$("scene").value], A = current("mA"), B = current("mB");
+  const maxT = Math.max(A.frames.length, B.frames.length) - 1;
+  $("scrub").max = maxT; $("scrub").value = t;
+  $("tA").innerHTML = `${sc.methods[$("mA").value].label}`;
+  $("tB").innerHTML = `${sc.methods[$("mB").value].label}`;
+  draw($("cA"), sc, A, t); draw($("cB"), sc, B, t);
+  stats($("sA"), sc, A, t); stats($("sB"), sc, B, t);
+  if (t >= maxT) { playing = false; $("play").textContent = "Reproducir"; }
+}
+function loop(ts){
+  if (playing && ts - last > 1000 / +$("speed").value){ last = ts; t++; update(); }
+  requestAnimationFrame(loop);
+}
+
+if (!D) { $("missing").style.display = "block"; }
+else {
+  opts($("scene"), Object.entries(D).map(([k,v]) => [k, `${k} (${v.n_agents} dron${v.n_agents>1?"es":""})`]));
+  $("scene").value = D.colaborativo ? "colaborativo" : Object.keys(D)[0];
+  $("scene").onchange = sceneChanged;
+  ["mA","mB","ep"].forEach(id => $(id).onchange = restart);
+  $("restart").onclick = restart;
+  $("play").onclick = () => { if (!playing && t >= +$("scrub").max) t = 0; playing = !playing; $("play").textContent = playing ? "Pausa" : "Reproducir"; };
+  $("scrub").oninput = e => { t = +e.target.value; playing = false; $("play").textContent = "Reproducir"; update(); };
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", update);
+  sceneChanged();
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
