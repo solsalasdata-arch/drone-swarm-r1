@@ -22,8 +22,11 @@ from .sensors import PositionSensor, SensorConfig, noisy_lidar
 # Acciones: 0 = quedarse (hover), 1 = arriba, 2 = abajo, 3 = izquierda, 4 = derecha
 ACTIONS = np.array([[0, 0], [0, 1], [0, -1], [-1, 0], [1, 0]], dtype=np.int64)
 N_ACTIONS = len(ACTIONS)
-OBS_SCALE = 10.0
-N_CHANNELS = 4  # estáticos+bordes, dinámicos (t), dinámicos (t-1), otros drones  # escala fija para el vector a la meta (independiente del tamaño de grilla)
+OBS_SCALE = 10.0  # escala fija para el vector a la meta (independiente del tamaño de grilla)
+# Canales de la ventana local: estáticos+bordes, dinámicos (t), dinámicos (t-1), otros drones,
+# memoria de celdas ya visitadas por el propio dron (ayuda a salir de callejones sin salida)
+N_CHANNELS = 5
+VISIT_CAP = 4.0
 
 
 @dataclass
@@ -192,6 +195,9 @@ class GridSwarm:
         self.reached = np.zeros(self.n, dtype=bool)
         self.collisions = np.zeros(self.n, dtype=np.int64)
         self.path_len = np.zeros(self.n, dtype=np.int64)
+        self.visits = np.zeros((self.n, cfg.size, cfg.size), dtype=np.float32)
+        for i, p in enumerate(self.pos):
+            self.visits[i, p[0], p[1]] += 1
         self.reach_time = np.full(self.n, -1, dtype=np.int64)
         self.t = 0
 
@@ -296,6 +302,7 @@ class GridSwarm:
             d_new = self.dist_maps[i][self.pos[i][0], self.pos[i][1]]
             moved = not np.array_equal(old[i], self.pos[i])
             self.path_len[i] += int(moved)
+            self.visits[i, self.pos[i][0], self.pos[i][1]] += 1
             rewards[i] += rc.step + rc.progress * (d_old - d_new)
             if collided[i]:
                 rewards[i] += rc.collision
@@ -332,14 +339,15 @@ class GridSwarm:
     # ------------------------------------------------------------ observación
     def local_window(self, i: int) -> np.ndarray:
         """Ventana local centrada en el dron i (canales: estáticos+bordes, dinámicos ahora,
-        dinámicos en el paso anterior —da la velocidad—, otros drones)."""
+        dinámicos en el paso anterior —da la velocidad—, otros drones, celdas visitadas)."""
         r, w = self.cfg.view_radius, self.cfg.window
         x0, y0 = self.pos[i]
         others = np.zeros_like(self.static)
         for j in range(self.n):
             if j != i:
                 others[self.pos[j][0], self.pos[j][1]] = True
-        maps = np.stack([self.static, self.dyn_mask(), self.dyn_mask(previous=True), others]).astype(np.float32)
+        visited = np.minimum(self.visits[i], VISIT_CAP) / VISIT_CAP
+        maps = np.stack([self.static, self.dyn_mask(), self.dyn_mask(previous=True), others, visited]).astype(np.float32)
         padded = np.zeros((N_CHANNELS, self.cfg.size + 2 * r, self.cfg.size + 2 * r), dtype=np.float32)
         padded[0] = 1.0  # fuera de la grilla = obstáculo (borde)
         padded[:, r:-r, r:-r] = maps
