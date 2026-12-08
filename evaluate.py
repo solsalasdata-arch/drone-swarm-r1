@@ -76,6 +76,11 @@ class RandomPolicy:
 
 
 def run_episode(policy, cfg, seed):
+    import torch
+
+    torch.manual_seed(seed)  # las políticas estocásticas muestrean igual en cada corrida
+    if isinstance(policy, RandomPolicy):
+        policy.rng = np.random.default_rng(seed)
     sim = GridSwarm(cfg, seed=seed)
     sim.reset()
     policy.reset()
@@ -169,7 +174,7 @@ def plot(summary, out_dir):
         if sub.empty:
             continue
         methods = [m for m in ["ppo", "mappo", "mappo_transferido", "ippo", "astar", "astar_fijo"] if m in set(sub.metodo)]
-        fig, axes = plt.subplots(len(metrics), 1, figsize=(max(7, 1.3 * len(scs)), 9), sharex=True)
+        fig, axes = plt.subplots(len(metrics), 1, figsize=(10, 9), sharex=True)
         x = np.arange(len(scs))
         w = 0.8 / len(methods)
         for ax, (m, label, k) in zip(axes, metrics):
@@ -181,29 +186,34 @@ def plot(summary, out_dir):
             ax.set_ylabel(label)
             ax.grid(axis="y", color="#e5e5e5", linewidth=0.8)
             ax.set_axisbelow(True)
-        axes[0].legend(ncol=len(methods), frameon=False, loc="lower left", bbox_to_anchor=(0, 1.02))
+        handles, labels = axes[0].get_legend_handles_labels()
+        fig.legend(handles, labels, ncol=3, frameon=False, loc="upper center")
         axes[-1].set_xticks(x, scs, rotation=20, ha="right")
-        fig.tight_layout()
+        fig.tight_layout(rect=(0, 0, 1, 0.94))
         fig.savefig(os.path.join(out_dir, f"comparacion_{group_name}.png"), dpi=160)
         plt.close(fig)
 
-    # Curvas de aprendizaje
+    # Curvas de aprendizaje (un panel para un dron y otro para el enjambre)
     tdir = os.path.join(RESULTS_DIR, "training")
     if os.path.isdir(tdir):
-        fig, ax = plt.subplots(figsize=(7, 4))
+        files = sorted(f for f in os.listdir(tdir) if f.endswith(".csv"))
         palette = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
-        for k, f in enumerate(sorted(os.listdir(tdir))):
-            d = pd.read_csv(os.path.join(tdir, f))
-            name = f[:-4]
-            if "timestep" in d:
-                xs, ys = d.timestep, d.exito.rolling(500, min_periods=50).mean()
-            else:
-                xs, ys = d.pasos, d.exito_equipo
-            ax.plot(xs, 100 * ys, color=palette[k % len(palette)], linewidth=2, label=name)
-        ax.set_xlabel("Pasos de entorno")
-        ax.set_ylabel("Éxito en entrenamiento (%)")
-        ax.grid(color="#e5e5e5", linewidth=0.8)
-        ax.legend(frameon=False, fontsize=8)
+        fig, axes = plt.subplots(1, 2, figsize=(12, 4.2), sharey=True)
+        for ax, title, group in ((axes[0], "Un dron (PPO)", [f for f in files if f.startswith("ppo")]),
+                                 (axes[1], "Enjambre (MAPPO / IPPO, éxito de todo el equipo)",
+                                  [f for f in files if not f.startswith("ppo")])):
+            for k, f in enumerate(group[: len(palette)]):
+                d = pd.read_csv(os.path.join(tdir, f))
+                if "timestep" in d:
+                    xs, ys = d.timestep, d.exito.rolling(500, min_periods=50).mean()
+                else:
+                    xs, ys = d.pasos, d.exito_equipo
+                ax.plot(xs / 1e6, 100 * ys, color=palette[k], linewidth=2, label=f[:-4])
+            ax.set_title(title, fontsize=11)
+            ax.set_xlabel("Pasos de entorno (millones)")
+            ax.grid(color="#e5e5e5", linewidth=0.8)
+            ax.legend(frameon=False, fontsize=8, loc="lower right")
+        axes[0].set_ylabel("Éxito en entrenamiento (%)")
         fig.tight_layout()
         fig.savefig(os.path.join(out_dir, "curvas_aprendizaje.png"), dpi=160)
         plt.close(fig)
