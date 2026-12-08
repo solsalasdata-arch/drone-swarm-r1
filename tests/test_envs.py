@@ -1,0 +1,127 @@
+import warnings
+
+import numpy as np
+import pytest
+from gymnasium.utils.env_checker import check_env
+from pettingzoo.test import parallel_api_test
+
+from drone_env import DroneSwarmEnv
+from swarm import scenarios
+from swarm.astar import AStarAgent, astar
+from swarm.core import GridSwarm, bfs_distances
+from swarm.envs import DroneNavEnv, SwarmParallelEnv
+from swarm.sensors import KalmanFilter2D, PositionSensor, SensorConfig
+
+warnings.filterwarnings("ignore")
+
+
+def test_legacy_env_truncates():
+    env = DroneSwarmEnv(max_steps=5)
+    check_env(env, skip_render_check=True)
+    env.reset()
+    for _ in range(5):
+        _, _, term, trunc, _ = env.step(2)  # contra la pared, nunca llega
+    assert trunc and not term
+
+
+@pytest.mark.parametrize("name", scenarios.SINGLE_TRAIN + scenarios.SINGLE_UNSEEN + ["ruido_kalman"])
+def test_single_env_api(name):
+    check_env(DroneNavEnv(name), skip_render_check=True)
+
+
+@pytest.mark.parametrize("name", scenarios.MULTI_TRAIN + scenarios.MULTI_UNSEEN)
+def test_parallel_env_api(name):
+    parallel_api_test(SwarmParallelEnv(name), num_cycles=100)
+
+
+def test_reset_is_reproducible():
+    a, b = DroneNavEnv("dinamico"), DroneNavEnv("dinamico")
+    oa, _ = a.reset(seed=7)
+    ob, _ = b.reset(seed=7)
+    np.testing.assert_array_equal(oa, ob)
+    for act in [1, 4, 4, 0, 2]:
+        ra = a.step(act)
+        rb = b.step(act)
+        np.testing.assert_array_equal(ra[0], rb[0])
+        assert ra[1] == rb[1]
+
+
+def test_goals_reachable_and_far():
+    cfg = scenarios.get("estatico")
+    for seed in range(30):
+        sim = GridSwarm(cfg, seed=seed)
+        sim.reset()
+        d = bfs_distances(sim.static, sim.goals[0])[tuple(sim.start_pos[0])]
+        assert np.isfinite(d) and d >= int(cfg.min_goal_frac * cfg.size)
+
+
+def test_dynamic_obstacles_move():
+    sim = GridSwarm(scenarios.get("dinamico"), seed=0)
+    sim.reset()
+    before = sim.dyn.copy()
+    for _ in range(5):
+        sim.step([0])
+    assert not np.array_equal(before, sim.dyn)
+    assert not sim.static[sim.dyn[:, 0], sim.dyn[:, 1]].any()
+
+
+def test_collision_with_static_obstacle_is_counted():
+    sim = GridSwarm(scenarios.get("estatico").with_(n_static=0), seed=0)
+    sim.reset()
+    sim.static[:] = False
+    x, y = sim.pos[0]
+    nx = x + 1 if x + 1 < sim.cfg.size else x - 1
+    sim.static[nx, y] = True
+    action = 4 if nx > x else 3
+    rewards, info = sim.step([action])
+    assert sim.collisions[0] == 1 and tuple(sim.pos[0]) == (x, y)
+    assert rewards[0] < 0
+
+
+def test_agents_never_share_a_cell():
+    sim = GridSwarm(scenarios.get("colaborativo"), seed=1)
+    sim.reset()
+    rng = np.random.default_rng(0)
+    for _ in range(60):
+        sim.step(rng.integers(0, 5, size=sim.n))
+        assert len({tuple(p) for p in sim.pos}) == sim.n
+
+
+def test_astar_finds_shortest_path():
+    blocked = np.zeros((5, 5), dtype=bool)
+    blocked[2, 0:4] = True
+    path = astar(blocked, (0, 0), (4, 0))
+    assert path[0] == (0, 0) and path[-1] == (4, 0)
+    assert len(path) - 1 == bfs_distances(blocked, (4, 0))[0, 0]
+
+
+def test_astar_solves_static_scenario():
+    agent = AStarAgent()
+    for seed in range(20):
+        sim = GridSwarm(scenarios.get("estatico"), seed=seed)
+        sim.reset()
+        while not (sim.all_reached or sim.timeout):
+            sim.step(agent.act_all(sim))
+        assert sim.all_reached and sim.collisions.sum() == 0
+
+
+def test_kalman_reduces_gps_error():
+    rng = np.random.default_rng(0)
+    raw = PositionSensor(SensorConfig(mode="gps", gps_sigma=1.0), np.random.default_rng(1))
+    kf = PositionSensor(SensorConfig(mode="kalman", gps_sigma=1.0, odom_sigma=0.1), np.random.default_rng(1))
+    pos = np.array([5.0, 5.0])
+    raw.reset(pos)
+    kf.reset(pos)
+    err_raw, err_kf = [], []
+    for _ in range(200):
+        d = rng.integers(-1, 2, size=2).astype(float)
+        pos = pos + d
+        err_raw.append(np.linalg.norm(raw.step(pos, d) - pos))
+        err_kf.append(np.linalg.norm(kf.step(pos, d) - pos))
+    assert np.mean(err_kf[20:]) < 0.6 * np.mean(err_raw[20:])
+
+
+def test_kalman_scalar_update():
+    kf = KalmanFilter2D(q=0.0, r=1.0, x0=np.zeros(2), p0=1.0)
+    kf.update(np.array([2.0, 2.0]))
+    np.testing.assert_allclose(kf.x, [1.0, 1.0])
