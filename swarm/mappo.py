@@ -46,7 +46,7 @@ class MAPPOConfig:
     critic: str = "central"  # "central" (MAPPO/CTDE) | "local" (IPPO)
     n_envs: int = 16
     rollout: int = 64
-    total_steps: int = 600_000  # pasos de entorno (no de agente)
+    total_steps: int = 800_000  # pasos de entorno (no de agente)
     lr: float = 5e-4
     gamma: float = 0.98
     lam: float = 0.95

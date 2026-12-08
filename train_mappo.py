@@ -21,7 +21,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scenario", default="colaborativo")
     ap.add_argument("--critic", choices=["central", "local"], default="central")
-    ap.add_argument("--steps", type=int, default=600_000, help="pasos de entorno")
+    ap.add_argument("--steps", type=int, default=800_000, help="pasos de entorno")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n-envs", type=int, default=16)
     args = ap.parse_args()

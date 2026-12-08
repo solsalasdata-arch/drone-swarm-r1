@@ -17,7 +17,7 @@ Este repositorio contiene el marco experimental de mi Trabajo Final de la **Lice
 | Línea base A\* (reactiva, que replanifica cada paso, y con plan fijo) | `swarm/astar.py` | 5.5 Comparación |
 | PPO para un dron (Stable-Baselines3) | `train.py` | 5.4 Algoritmos |
 | MAPPO con crítico centralizado y ejecución descentralizada (CTDE), e IPPO como ablación | `swarm/mappo.py`, `train_mappo.py` | 4.x CTDE |
-| Evaluación: 100 episodios por escenario, CSV, gráficos, t de Welch y prueba exacta de Fisher | `evaluate.py`, `evaluate_seeds.py` | 5.6 Métricas, 7 Resultados |
+| Evaluación: 100 episodios por escenario, CSV, gráficos, pruebas pareadas (t pareada y McNemar) | `evaluate.py`, `evaluate_seeds.py` | 5.6 Métricas, 7 Resultados |
 | Visualización interactiva (Pygame) y visor web comparativo | `play.py`, `docs/index.html` | 6 Caso de estudio |
 | Entorno mínimo original (Anexo 7.13) | `drone_env.py` | Anexo |
 | Tests automáticos | `tests/` | — |
@@ -39,7 +39,7 @@ pip install -r requirements.txt
 pytest -q                                   # tests (~5 s)
 
 # Un dron (PPO, ~10 min por modelo en CPU)
-python train.py --scenario dinamico         # también: estatico, ruido_gps, ruido_kalman
+python train.py --scenario dinamico         # 1M pasos; también: estatico, ruido_gps, ruido_kalman
 # Enjambre (MAPPO / IPPO, ~15 min en CPU)
 python train_mappo.py --scenario colaborativo
 python train_mappo.py --scenario colaborativo --critic local
@@ -53,7 +53,7 @@ python play.py --scenario show_luces        # ventana interactiva (teclas en pan
 python export_episodes.py                   # graba episodios para docs/index.html
 ```
 
-Los modelos entrenados ya están en `models/`, así que `evaluate.py`, `play.py` y el visor web funcionan sin volver a entrenar. Todo usa semillas fijas: entrenar y evaluar de nuevo da los mismos números en la misma máquina.
+Los modelos entrenados ya están en `models/`, así que `evaluate.py`, `play.py` y el visor web funcionan sin volver a entrenar. Todo usa semillas fijas. Para reentrenar todos los modelos y regenerar todos los resultados de una vez: `./reproducir.sh` (~1 h en 4 núcleos).
 
 ---
 

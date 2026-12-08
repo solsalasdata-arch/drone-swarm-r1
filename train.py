@@ -1,7 +1,7 @@
 """Entrena una política PPO (Stable-Baselines3) para un dron.
 
 Ejemplos:
-    python train.py                                   # escenario dinámico, 300k pasos
+    python train.py                                   # escenario dinámico, 1M pasos
     python train.py --scenario estatico --timesteps 100000
     python train.py --scenario ruido_kalman --seed 1
 
@@ -49,7 +49,7 @@ class EpisodeLogger(BaseCallback):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scenario", default="dinamico")
-    ap.add_argument("--timesteps", type=int, default=300_000)
+    ap.add_argument("--timesteps", type=int, default=1_000_000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n-envs", type=int, default=8)
     ap.add_argument("--name", default=None, help="nombre del modelo (por defecto ppo_<escenario>_s<semilla>)")
