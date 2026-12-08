@@ -115,13 +115,21 @@ class GridSwarm:
 
     def __init__(self, cfg: ScenarioConfig, seed: int | None = None):
         self.cfg = cfg
-        self.rng = np.random.default_rng(seed)
+        self.seed(seed)
         self.n = cfg.n_agents
         self.t = 0
 
     # ------------------------------------------------------------------ reset
     def seed(self, seed: int | None) -> None:
-        self.rng = np.random.default_rng(seed)
+        """Crea flujos aleatorios independientes para el mapa, los obstáculos móviles, el LIDAR y
+        los sensores de posición. Así, con la misma semilla, el mundo evoluciona igual sin importar
+        cuántas lecturas haga cada método (comparaciones pareadas justas)."""
+        ss = np.random.SeedSequence(seed)
+        layout, dyn, lidar, sensors = ss.spawn(4)
+        self.rng = np.random.default_rng(layout)
+        self.dyn_rng = np.random.default_rng(dyn)
+        self.lidar_rng = np.random.default_rng(lidar)
+        self.sensor_rng = np.random.default_rng(sensors)
 
     def _static_layout(self) -> np.ndarray:
         cfg, size = self.cfg, self.cfg.size
@@ -211,7 +219,10 @@ class GridSwarm:
         self.dyn_heading = self.rng.integers(1, N_ACTIONS, size=len(self.dyn))
         self.prev_dyn = self.dyn.copy()
 
-        self.sensors = [PositionSensor(cfg.sensor, self.rng) for _ in range(self.n)]
+        self.sensors = []
+        for _ in range(self.n):
+            gps_seed, odom_seed = self.sensor_rng.integers(2**63, size=2)
+            self.sensors.append(PositionSensor(cfg.sensor, np.random.default_rng(gps_seed), np.random.default_rng(odom_seed)))
         self.est = np.array([s.reset(p) for s, p in zip(self.sensors, self.pos)])
 
     # ------------------------------------------------------------------- step
@@ -273,14 +284,17 @@ class GridSwarm:
         if len(self.dyn):
             occ_agents = {tuple(p) for p in self.pos}
             goal_cells = {tuple(g) for g in self.goals}
+            # Cantidad fija de muestras por obstáculo y paso: el azar de los obstáculos no depende de los drones
+            u = self.dyn_rng.random((len(self.dyn), 4))
             for k in range(len(self.dyn)):
-                if self.rng.random() < cfg.turn_prob:
-                    self.dyn_heading[k] = self.rng.integers(1, N_ACTIONS)
-                if self.rng.random() >= cfg.move_prob:
+                if u[k, 0] < cfg.turn_prob:
+                    self.dyn_heading[k] = 1 + int(u[k, 1] * (N_ACTIONS - 1))
+                if u[k, 2] >= cfg.move_prob:
                     continue
+                bounce = 1 + int(u[k, 3] * (N_ACTIONS - 1))
                 p = self.dyn[k] + ACTIONS[self.dyn_heading[k]]
                 if not self._in_bounds(p) or self.static[p[0], p[1]] or tuple(p) in goal_cells:
-                    self.dyn_heading[k] = self.rng.integers(1, N_ACTIONS)
+                    self.dyn_heading[k] = bounce
                     continue
                 if any(np.array_equal(p, d) for d in self.dyn):
                     continue
@@ -289,7 +303,7 @@ class GridSwarm:
                     for i in range(self.n):
                         if not self.reached[i] and np.array_equal(self.pos[i], p):
                             collided[i] = True
-                    self.dyn_heading[k] = self.rng.integers(1, N_ACTIONS)
+                    self.dyn_heading[k] = bounce
                     continue
                 self.dyn[k] = p
 
@@ -354,7 +368,7 @@ class GridSwarm:
         out = padded[:, x0 : x0 + w, y0 : y0 + w].copy()
         flip = self.cfg.sensor.lidar_flip_prob
         if flip > 0:
-            out[:3] = noisy_lidar(out[:3], flip, self.rng)
+            out[:3] = noisy_lidar(out[:3], flip, self.lidar_rng)
         return out
 
     def observe(self, i: int) -> np.ndarray:

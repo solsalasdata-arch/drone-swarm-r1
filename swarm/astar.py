@@ -58,42 +58,64 @@ class AStarAgent:
     def __init__(self, replan: bool = True):
         self.replan = replan
         self.plans: dict[int, list] = {}
+        self.progress: dict[int, int] = {}
+        self.searches = 0  # cantidad de búsquedas A* hechas (el plan fijo hace una por dron y episodio)
 
     def reset(self):
         self.plans = {}
+        self.progress = {}
+        self.searches = 0
+
+    def _search(self, blocked, start, goal):
+        self.searches += 1
+        return astar(blocked, start, goal)
 
     def _believed_pos(self, sim: GridSwarm, i: int):
         est = np.clip(np.rint(sim.est[i]), 0, sim.cfg.size - 1).astype(int)
-        return tuple(est)
+        return tuple(int(v) for v in est)
 
     def act(self, sim: GridSwarm, i: int) -> int:
         if sim.reached[i]:
             return 0
         pos = self._believed_pos(sim, i)
-        goal = tuple(sim.goals[i])
-        if self.replan:
-            blocked = sim.static | sim.dyn_mask()
-            for j in range(sim.n):
-                if j != i:
-                    blocked[tuple(sim.pos[j])] = True
-            blocked[pos] = False
-            path = astar(blocked, pos, goal)
-            if path is None:  # sin camino libre ahora: planificar ignorando lo dinámico
-                path = astar(sim.static, pos, goal)
-        else:
-            plan = self.plans.get(i)
-            if plan is None:
-                plan = astar(sim.static, pos, goal) or [pos]
-                self.plans[i] = plan
-            # seguir el plan desde la celda (creída) actual
-            if pos in plan:
-                path = plan[plan.index(pos):]
-            else:
-                path = astar(sim.static, pos, goal)
+        goal = tuple(int(v) for v in sim.goals[i])
+        if not self.replan:
+            return self._follow_fixed_plan(sim, i, pos, goal)
+        blocked = sim.static | sim.dyn_mask()
+        for j in range(sim.n):
+            if j != i:
+                blocked[tuple(sim.pos[j])] = True
+        blocked[pos] = False
+        path = self._search(blocked, pos, goal)
+        if path is None:  # sin camino libre ahora: planificar ignorando lo dinámico
+            path = self._search(sim.static, pos, goal)
         if not path or len(path) < 2:
             return 0
         delta = (path[1][0] - pos[0], path[1][1] - pos[1])
         return _DELTA_TO_ACTION.get(delta, 0)
+
+    def _follow_fixed_plan(self, sim: GridSwarm, i: int, pos, goal) -> int:
+        """Sigue la ruta calculada al despegar, sin volver a buscar.
+
+        Si la posición creída está en la ruta, avanza el índice hasta ahí. Luego se mueve
+        hacia el siguiente punto de la ruta (eje con mayor diferencia primero), aunque el
+        ruido del GPS lo haga creer que está fuera de ella.
+        """
+        if i not in self.plans:
+            self.plans[i] = self._search(sim.static, pos, goal) or [pos]
+            self.progress[i] = 0
+        plan = self.plans[i]
+        k = self.progress[i]
+        if pos in plan[k:]:
+            k = plan.index(pos, k)
+        self.progress[i] = k
+        target = plan[min(k + 1, len(plan) - 1)]
+        dx, dy = target[0] - pos[0], target[1] - pos[1]
+        if dx == 0 and dy == 0:
+            return 0
+        if abs(dx) >= abs(dy):
+            return 4 if dx > 0 else 3
+        return 1 if dy > 0 else 2
 
     def act_all(self, sim: GridSwarm) -> np.ndarray:
         return np.array([self.act(sim, i) for i in range(sim.n)])

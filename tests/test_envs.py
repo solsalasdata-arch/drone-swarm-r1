@@ -107,8 +107,8 @@ def test_astar_solves_static_scenario():
 
 def test_kalman_reduces_gps_error():
     rng = np.random.default_rng(0)
-    raw = PositionSensor(SensorConfig(mode="gps", gps_sigma=1.0), np.random.default_rng(1))
-    kf = PositionSensor(SensorConfig(mode="kalman", gps_sigma=1.0, odom_sigma=0.1), np.random.default_rng(1))
+    raw = PositionSensor(SensorConfig(mode="gps", gps_sigma=1.0), np.random.default_rng(1), np.random.default_rng(2))
+    kf = PositionSensor(SensorConfig(mode="kalman", gps_sigma=1.0, odom_sigma=0.1), np.random.default_rng(1), np.random.default_rng(2))
     pos = np.array([5.0, 5.0])
     raw.reset(pos)
     kf.reset(pos)
@@ -125,3 +125,39 @@ def test_kalman_scalar_update():
     kf = KalmanFilter2D(q=0.0, r=1.0, x0=np.zeros(2), p0=1.0)
     kf.update(np.array([2.0, 2.0]))
     np.testing.assert_allclose(kf.x, [1.0, 1.0])
+
+
+def test_fixed_plan_astar_searches_once_per_drone():
+    agent = AStarAgent(replan=False)
+    for name in ("ruido_gps", "colaborativo"):
+        sim = GridSwarm(scenarios.get(name), seed=10000)
+        sim.reset()
+        agent.reset()
+        while not (sim.all_reached or sim.timeout):
+            sim.step(agent.act_all(sim))
+        assert agent.searches == sim.n
+
+
+def test_world_randomness_independent_of_observations():
+    """Leer el LIDAR (como hace la política DRL) no cambia cómo se mueven los obstáculos."""
+    cfg = scenarios.get("ruido_gps")
+    a, b = GridSwarm(cfg, seed=10000), GridSwarm(cfg, seed=10000)
+    a.reset()
+    b.reset()
+    for _ in range(20):
+        a.observe(0)
+        a.step([0])
+        b.step([0])
+        np.testing.assert_array_equal(a.dyn, b.dyn)
+
+
+def test_gps_noise_identical_with_and_without_kalman():
+    gps = GridSwarm(scenarios.get("ruido_gps"), seed=3)
+    kf = GridSwarm(scenarios.get("ruido_kalman"), seed=3)
+    gps.reset()
+    kf.reset()
+    for _ in range(15):
+        gps.step([1])
+        kf.step([1])
+        np.testing.assert_array_equal(gps.dyn, kf.dyn)
+        np.testing.assert_array_equal(gps.pos, kf.pos)

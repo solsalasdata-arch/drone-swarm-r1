@@ -52,14 +52,16 @@ class KalmanFilter2D:
 class PositionSensor:
     """Estimación de posición de un dron según el modo de sensor configurado."""
 
-    def __init__(self, cfg: SensorConfig, rng: np.random.Generator):
+    def __init__(self, cfg: SensorConfig, gps_rng: np.random.Generator, odom_rng: np.random.Generator):
+        # Flujos aleatorios separados: la secuencia de ruido GPS es la misma con o sin Kalman
         self.cfg = cfg
-        self.rng = rng
+        self.gps_rng = gps_rng
+        self.odom_rng = odom_rng
         self.kf = None
         self.estimate = np.zeros(2)
 
     def _gps(self, true_pos: np.ndarray) -> np.ndarray:
-        return true_pos + self.rng.normal(0.0, self.cfg.gps_sigma, size=2)
+        return true_pos + self.gps_rng.normal(0.0, self.cfg.gps_sigma, size=2)
 
     def reset(self, true_pos: np.ndarray) -> np.ndarray:
         true_pos = true_pos.astype(np.float64)
@@ -80,7 +82,7 @@ class PositionSensor:
         elif self.cfg.mode == "gps":
             self.estimate = self._gps(true_pos)
         else:
-            odom = displacement + self.rng.normal(0.0, self.cfg.odom_sigma, size=2)
+            odom = displacement + self.odom_rng.normal(0.0, self.cfg.odom_sigma, size=2)
             self.kf.predict(odom)
             self.kf.update(self._gps(true_pos))
             self.estimate = self.kf.x.copy()
