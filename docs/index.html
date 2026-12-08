@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Enjambre de drones: DRL vs A*</title>
+<meta name="claude:search" content="Visor interactivo que reproduce episodios de un simulador de enjambre de drones en grilla. Dos paneles muestran el mismo escenario resuelto por aprendizaje por refuerzo (PPO o MAPPO) y por el planificador A*, con selector de escenario, método, episodio, velocidad y línea de tiempo. Muestra obstáculos fijos y móviles, metas, trayectorias, colisiones y drones en meta.">
 <style>
   :root { --bg:#ffffff; --ink:#191919; --ink2:#666666; --grid:#e5e5e5; --static:#3c3c3c; --dyn:#8c8c8c; --panel:#f6f6f6; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#333333; --static:#bdbdbd; --dyn:#7a7a7a; --panel:#232323; }
+    :root:not([data-theme=light]) { --bg:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#333333; --static:#bdbdbd; --dyn:#7a7a7a; --panel:#232323; }
   }
+  :root[data-theme=dark] { --bg:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#333333; --static:#bdbdbd; --dyn:#7a7a7a; --panel:#232323; }
   * { box-sizing: border-box; }
   body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
   main { max-width:1100px; margin:0 auto; padding:24px 16px 48px; }
@@ -21,7 +23,7 @@
   button { cursor:pointer; min-width:84px; }
   .views { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:18px; margin-top:18px; }
   .view h2 { font-size:15px; margin:0 0 6px; display:flex; gap:8px; align-items:center; }
-  canvas { width:100%; height:auto; border-radius:6px; background:var(--bg); border:1px solid var(--grid); display:block; }
+  canvas { width:100%; max-width:100%; height:auto; border-radius:6px; background:var(--bg); border:1px solid var(--grid); display:block; }
   .stats { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--ink2); margin-top:6px; }
   .stats b { color:var(--ink); font-variant-numeric: tabular-nums; }
   .badge { font-size:12px; padding:1px 8px; border-radius:10px; border:1px solid var(--grid); color:var(--ink2); }
@@ -42,7 +44,7 @@
     <label>Panel izquierdo <select id="mA"></select></label>
     <label>Panel derecho <select id="mB"></select></label>
     <label>Episodio <select id="ep"></select></label>
-    <label>Velocidad <input id="speed" type="range" min="1" max="20" value="6"></label>
+    <label>Velocidad <input aria-label="Velocidad" id="speed" type="range" min="1" max="20" value="6"></label>
     <label>Paso <input id="scrub" type="range" min="0" max="60" value="0"></label>
     <button id="play">Pausa</button>
     <button id="restart">Reiniciar</button>
