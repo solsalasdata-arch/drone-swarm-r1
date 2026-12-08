@@ -10,6 +10,7 @@ El planificador usa la posición *estimada* del dron (con el mismo ruido de sens
 que recibe la política DRL) para que la comparación sea justa.
 """
 import heapq
+from collections import deque
 
 import numpy as np
 
@@ -54,16 +55,36 @@ def astar(blocked: np.ndarray, start, goal):
     return None
 
 
+def _distance_to_cells(blocked: np.ndarray, cells) -> np.ndarray:
+    """Distancia (BFS multi-origen, mapa estático) desde cada celda a la celda más cercana de `cells`."""
+    size = blocked.shape[0]
+    dist = np.full(blocked.shape, np.inf)
+    queue = deque()
+    for c in cells:
+        dist[c] = 0
+        queue.append(c)
+    while queue:
+        x, y = queue.popleft()
+        for dx, dy in ACTIONS[1:]:
+            nx, ny = x + dx, y + dy
+            if 0 <= nx < size and 0 <= ny < size and not blocked[nx, ny] and dist[nx, ny] == np.inf:
+                dist[nx, ny] = dist[x, y] + 1
+                queue.append((nx, ny))
+    return dist
+
+
 class AStarAgent:
     def __init__(self, replan: bool = True):
         self.replan = replan
         self.plans: dict[int, list] = {}
         self.progress: dict[int, int] = {}
+        self.fields: dict[int, np.ndarray] = {}
         self.searches = 0  # cantidad de búsquedas A* hechas (el plan fijo hace una por dron y episodio)
 
     def reset(self):
         self.plans = {}
         self.progress = {}
+        self.fields = {}
         self.searches = 0
 
     def _search(self, blocked, start, goal):
@@ -97,25 +118,31 @@ class AStarAgent:
     def _follow_fixed_plan(self, sim: GridSwarm, i: int, pos, goal) -> int:
         """Sigue la ruta calculada al despegar, sin volver a buscar.
 
-        Si la posición creída está en la ruta, avanza el índice hasta ahí. Luego se mueve
-        hacia el siguiente punto de la ruta (eje con mayor diferencia primero), aunque el
-        ruido del GPS lo haga creer que está fuera de ella.
+        Al crear el plan también se calcula, una sola vez, un campo de distancia a la ruta
+        sobre el mapa estático. Si la posición creída está en la ruta, va al punto siguiente; si el ruido del GPS la deja fuera, da un paso válido en el mapa estático que
+        la acerque a la ruta.
         """
         if i not in self.plans:
-            self.plans[i] = self._search(sim.static, pos, goal) or [pos]
+            plan = self._search(sim.static, pos, goal) or [pos]
+            self.plans[i] = plan
             self.progress[i] = 0
+            self.fields[i] = _distance_to_cells(sim.static, plan)
         plan = self.plans[i]
-        k = self.progress[i]
-        if pos in plan[k:]:
-            k = plan.index(pos, k)
-        self.progress[i] = k
-        target = plan[min(k + 1, len(plan) - 1)]
-        dx, dy = target[0] - pos[0], target[1] - pos[1]
-        if dx == 0 and dy == 0:
-            return 0
-        if abs(dx) >= abs(dy):
-            return 4 if dx > 0 else 3
-        return 1 if dy > 0 else 2
+        if pos in plan:  # la ruta de A* no repite celdas: la posición creída fija el avance
+            k = plan.index(pos)
+            self.progress[i] = k
+            if k + 1 >= len(plan):
+                return 0
+            nxt = plan[k + 1]
+            return _DELTA_TO_ACTION.get((nxt[0] - pos[0], nxt[1] - pos[1]), 0)
+        # Fuera de la ruta: volver a ella por un paso libre de obstáculos estáticos
+        field = self.fields[i]
+        best, best_d = 0, field[pos]
+        for a in range(1, len(ACTIONS)):
+            q = (pos[0] + ACTIONS[a][0], pos[1] + ACTIONS[a][1])
+            if 0 <= q[0] < sim.cfg.size and 0 <= q[1] < sim.cfg.size and not sim.static[q] and field[q] < best_d:
+                best, best_d = a, field[q]
+        return best
 
     def act_all(self, sim: GridSwarm) -> np.ndarray:
         return np.array([self.act(sim, i) for i in range(sim.n)])

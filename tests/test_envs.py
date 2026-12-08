@@ -161,3 +161,15 @@ def test_gps_noise_identical_with_and_without_kalman():
         kf.step([1])
         np.testing.assert_array_equal(gps.dyn, kf.dyn)
         np.testing.assert_array_equal(gps.pos, kf.pos)
+
+
+def test_fixed_plan_does_not_get_stuck_against_static_wall():
+    """Regresión: con Kalman y semilla 10008 el plan fijo quedaba chocando contra una pared."""
+    agent = AStarAgent(replan=False)
+    sim = GridSwarm(scenarios.get("ruido_kalman"), seed=10008)
+    sim.reset()
+    agent.reset()
+    while not (sim.all_reached or sim.timeout):
+        sim.step(agent.act_all(sim))
+    assert sim.path_len[0] > 0 and sim.collisions[0] < 30
+    assert agent.searches == 1
