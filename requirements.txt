@@ -1,3 +1,11 @@
-gymnasium==0.29.1
-stable-baselines3[extra]==2.2.1
-numpy==1.26.4
+# Probado con Python 3.13 (funciona desde Python 3.10)
+gymnasium>=1.0
+stable-baselines3>=2.4
+torch>=2.3
+pettingzoo>=1.24
+numpy>=1.26
+pandas>=2.0
+scipy>=1.11
+matplotlib>=3.8
+pygame>=2.5
+pytest>=8.0
