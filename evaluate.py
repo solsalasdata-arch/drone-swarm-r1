@@ -2,7 +2,7 @@
 
 Mide éxito, colisiones, tiempo de misión, largo de ruta, tiempo de decisión y error
 de posición; guarda CSV en results/eval/ y gráficos en results/figures/, y aplica
-pruebas estadísticas (t de Welch y prueba exacta de Fisher) DRL vs A*.
+pruebas estadísticas pareadas (t pareada y McNemar exacta) DRL vs A*.
 
     python evaluate.py                 # todo (requiere los modelos en models/)
     python evaluate.py --episodes 20   # rápido
@@ -127,26 +127,37 @@ def policies_for(scenario):
 
 
 def statistics(df):
-    """DRL vs A* reactivo y vs A* plan fijo por escenario."""
+    """DRL vs A* reactivo y vs A* plan fijo por escenario, con pruebas pareadas.
+
+    Todos los métodos se evalúan sobre los mismos episodios (misma semilla = mismo mapa,
+    mismas metas y mismo azar de obstáculos y sensores), así que se comparan por pares:
+    t de Student pareada para colisiones y tiempo, y McNemar exacta para el éxito.
+    """
     rows = []
     for sc, g in df.groupby("escenario", sort=False):
         drl_name = "mappo" if "mappo" in set(g.metodo) else "ppo"
-        drl = g[g.metodo == drl_name]
+        drl = g[g.metodo == drl_name].set_index("episodio")
         if drl.empty:
             continue
         for base in ("astar", "astar_fijo"):
-            b = g[g.metodo == base]
-            row = {"escenario": sc, "drl": drl_name, "base": base}
+            b = g[g.metodo == base].set_index("episodio")
+            pair = drl.join(b, lsuffix="_drl", rsuffix="_base", how="inner")
+            assert len(pair) == len(drl) == len(b), "episodios sin pareja"
+            row = {"escenario": sc, "drl": drl_name, "base": base, "pares": len(pair)}
             for m in ("colisiones", "tiempo_mision"):
-                t, p = stats.ttest_ind(drl[m], b[m], equal_var=False)
-                row[f"{m}_drl"] = drl[m].mean()
-                row[f"{m}_base"] = b[m].mean()
-                row[f"{m}_cambio_%"] = 100 * (drl[m].mean() - b[m].mean()) / b[m].mean() if b[m].mean() else np.nan
-                row[f"{m}_p"] = p
-            table = [[drl.exito.sum(), len(drl) - drl.exito.sum()], [b.exito.sum(), len(b) - b.exito.sum()]]
-            row["exito_drl"] = drl.exito.mean()
-            row["exito_base"] = b.exito.mean()
-            row["exito_p_fisher"] = stats.fisher_exact(table)[1]
+                x, y = pair[f"{m}_drl"], pair[f"{m}_base"]
+                row[f"{m}_drl"] = x.mean()
+                row[f"{m}_base"] = y.mean()
+                row[f"{m}_cambio_%"] = 100 * (x.mean() - y.mean()) / y.mean() if y.mean() else np.nan
+                row[f"{m}_p_pareada"] = stats.ttest_rel(x, y).pvalue if (x - y).std() > 0 else 1.0
+            only_drl = int(((pair.exito_drl == 1) & (pair.exito_base == 0)).sum())
+            only_base = int(((pair.exito_drl == 0) & (pair.exito_base == 1)).sum())
+            row["exito_drl"] = pair.exito_drl.mean()
+            row["exito_base"] = pair.exito_base.mean()
+            row["exito_solo_drl"] = only_drl
+            row["exito_solo_base"] = only_base
+            n_disc = only_drl + only_base
+            row["exito_p_mcnemar"] = stats.binomtest(only_drl, n_disc, 0.5).pvalue if n_disc else 1.0
             rows.append(row)
     return pd.DataFrame(rows)
 
