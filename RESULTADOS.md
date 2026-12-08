@@ -1,22 +1,28 @@
 # Resultados experimentales (reproducibles)
 
-Todos los números de este documento salen del código de este repositorio y se regeneran con:
+Todos los números de este documento salen del código de este repositorio. Para regenerarlos desde cero (reentrenar todo y evaluar, ~1 h en 4 núcleos de CPU):
+
+```bash
+./reproducir.sh
+```
+
+O solo la evaluación, con los modelos ya entrenados de `models/`:
 
 ```bash
 python evaluate.py          # results/eval/resumen.csv, pruebas_estadisticas.csv, episodios.csv
 python evaluate_seeds.py    # results/eval/semillas_resumen.csv
 ```
 
-**Protocolo.** 100 episodios por escenario y por método, con las mismas 100 semillas de evaluación (10000 a 10099) para todos los métodos. Ninguna de esas semillas se usó en el entrenamiento. Las políticas DRL se ejecutan de forma estocástica, como se entrenaron. Los intervalos son de 95% (±1,96·σ/√n). Las comparaciones usan la prueba t de Welch (colisiones, tiempo de misión) y la prueba exacta de Fisher (tasa de éxito), con α = 0,05.
+**Protocolo.** 100 episodios por escenario y por método, con las mismas 100 semillas de evaluación (10000 a 10099) para todos los métodos. Ninguna de esas semillas se usó en el entrenamiento. Cada semilla fija el mapa, las metas, el movimiento de los obstáculos y el ruido de cada sensor con generadores aleatorios separados, así que todos los métodos enfrentan exactamente el mismo mundo y las comparaciones son **pareadas**: t de Student pareada para colisiones y tiempo de misión, y McNemar exacta para el éxito, con α = 0,05. Los intervalos de la tabla general son de 95% (±1,96·σ/√n). Las políticas DRL se ejecutan de forma estocástica, como se entrenaron, con la semilla de muestreo fijada por episodio.
 
-**Presupuesto de entrenamiento** (CPU, sin GPU): PPO 1.000.000 de pasos por modelo (~8 min); MAPPO / IPPO 800.000 pasos de entorno (~13 min, 4 a 6 drones).
+**Presupuesto de entrenamiento** (CPU, sin GPU): PPO 1.000.000 de pasos por modelo (~8 min); MAPPO / IPPO 800.000 pasos de entorno (~13 a 20 min, 4 a 6 drones).
 
 **Métodos comparados.**
 - **PPO**: un dron, Stable-Baselines3, red 128×128.
 - **MAPPO**: enjambre, actor compartido con observación local y crítico centralizado con el estado global (CTDE).
 - **IPPO**: igual que MAPPO pero con crítico local (ablación: mide cuánto aporta el crítico centralizado).
 - **A\* reactivo**: replanifica en cada paso con la posición actual de obstáculos móviles y otros drones. Es una línea base fuerte.
-- **A\* plan fijo**: planifica una sola vez al despegar con el mapa estático, como un plan de vuelo precargado. Es la línea base "heurística determinista" más cercana a la que describe la tesis.
+- **A\* plan fijo**: calcula una sola ruta al despegar con el mapa estático y la sigue sin volver a buscar, como un plan de vuelo precargado. Es la línea base "heurística determinista" más cercana a la que describe la tesis.
 
 > Importante: es una simulación de grilla 2D, no AirSim. Las cifras no se pueden comparar uno a uno con la Tabla 7.4 de la tesis; sirven para validar las hipótesis con un experimento reproducible.
 
@@ -28,42 +34,42 @@ python evaluate_seeds.py    # results/eval/semillas_resumen.csv
 
 | Escenario | Método | Éxito | Colisiones / episodio | Tiempo de misión | ms/decisión |
 |---|---|---|---|---|---|
-| estatico | PPO | 98% | 0,03 ± 0,04 | 12,8 ± 1,7 | 0,39 |
-| estatico | A\* reactivo | 100% | 0,00 | 9,6 ± 0,5 | 0,07 |
-| estatico | A\* plan fijo | 100% | 0,00 | 9,6 ± 0,5 | 0,03 |
-| dinamico | PPO | 100% | 0,56 ± 0,36 | 14,7 ± 1,4 | 0,47 |
-| dinamico | A\* reactivo | 100% | 0,33 ± 0,14 | 11,1 ± 0,7 | 0,10 |
-| dinamico | A\* plan fijo | 98% | 4,30 ± 1,57 | 13,7 ± 1,7 | 0,03 |
-| ruido_gps | PPO | 98% | 0,85 ± 0,30 | 19,3 ± 2,2 | 0,51 |
-| ruido_gps | A\* reactivo | 100% | 6,02 ± 1,12 | 21,9 ± 1,8 | 0,09 |
-| ruido_gps | A\* plan fijo | 98% | 8,79 ± 1,79 | 23,9 ± 2,4 | 0,08 |
-| ruido_kalman | PPO | 98% | 0,82 ± 0,26 | 18,3 ± 2,1 | 0,61 |
-| ruido_kalman | A\* reactivo | 100% | 2,11 ± 0,50 | 13,7 ± 1,0 | 0,17 |
-| ruido_kalman | A\* plan fijo | 100% | 4,84 ± 1,24 | 15,1 ± 1,4 | 0,06 |
-| no_visto_grande | PPO | 90% | 10,82 ± 6,04 | 32,4 ± 6,1 | 0,51 |
-| no_visto_grande | A\* reactivo | 100% | 0,61 ± 0,29 | 17,7 ± 1,1 | 0,22 |
-| no_visto_grande | A\* plan fijo | 100% | 6,85 ± 2,21 | 21,5 ± 2,5 | 0,03 |
-| no_visto_muros | PPO | 54% | 2,21 ± 1,04 | 58,4 ± 8,0 | 0,57 |
-| no_visto_muros | A\* reactivo | 100% | 1,05 ± 0,45 | 16,4 ± 1,3 | 0,21 |
-| no_visto_muros | A\* plan fijo | 100% | 3,41 ± 1,17 | 18,1 ± 1,8 | 0,03 |
-| no_visto_rapido | PPO | 100% | 1,18 ± 0,50 | 15,4 ± 1,3 | 0,58 |
-| no_visto_rapido | A\* reactivo | 99% | 1,35 ± 0,94 | 12,6 ± 1,3 | 0,12 |
-| no_visto_rapido | A\* plan fijo | 94% | 6,72 ± 2,36 | 15,6 ± 2,4 | 0,03 |
-| colaborativo (4 drones) | MAPPO | 86% | 1,12 ± 0,32 | 37,0 ± 2,6 | 0,11 |
-| colaborativo | IPPO | 92% | 0,82 ± 0,24 | 34,2 ± 2,3 | 0,17 |
-| colaborativo | A\* reactivo | 99% | 1,14 ± 0,23 | 17,4 ± 1,7 | 0,10 |
-| colaborativo | A\* plan fijo | 62% | 45,19 ± 10,81 | 33,5 ± 4,2 | 0,01 |
-| show_luces (6 drones, formación V) | MAPPO | 70% | 0,87 ± 0,31 | 50,2 ± 1,8 | 0,10 |
-| show_luces | MAPPO entrenado en 'colaborativo' | 27% | 1,49 ± 0,38 | 56,4 ± 1,4 | 0,12 |
-| show_luces | IPPO entrenado en 'colaborativo' | 73% | 1,59 ± 0,30 | 47,9 ± 2,1 | 0,10 |
-| show_luces | A\* reactivo | 99% | 2,11 ± 0,36 | 18,4 ± 1,2 | 0,10 |
-| show_luces | A\* plan fijo | 53% | 44,36 ± 10,06 | 36,8 ± 4,3 | 0,02 |
-| no_visto_enjambre | MAPPO | 80% | 2,19 ± 0,85 | 45,6 ± 3,2 | 0,10 |
-| no_visto_enjambre | IPPO | 74% | 3,15 ± 1,25 | 48,3 ± 3,6 | 0,14 |
-| no_visto_enjambre | A\* reactivo | 97% | 3,01 ± 1,88 | 17,2 ± 2,1 | 0,07 |
-| no_visto_enjambre | A\* plan fijo | 36% | 71,63 ± 12,85 | 49,3 ± 5,5 | 0,01 |
+| estatico | PPO | 98% | 0,00 | 14,2 ± 1,8 | 0,54 |
+| estatico | A\* reactivo | 100% | 0,00 | 10,5 ± 0,5 | 0,08 |
+| estatico | A\* plan fijo | 100% | 0,00 | 10,5 ± 0,5 | 0,03 |
+| dinamico | PPO | 99% | 0,47 ± 0,30 | 16,0 ± 1,9 | 0,42 |
+| dinamico | A\* reactivo | 100% | 0,29 ± 0,12 | 10,6 ± 0,6 | 0,10 |
+| dinamico | A\* plan fijo | 99% | 4,37 ± 1,58 | 13,9 ± 1,7 | 0,03 |
+| ruido_gps | PPO | 97% | 1,13 ± 0,41 | 22,0 ± 2,7 | 0,49 |
+| ruido_gps | A\* reactivo | 97% | 6,48 ± 1,59 | 23,3 ± 2,6 | 0,09 |
+| ruido_gps | A\* plan fijo | 88% | 11,85 ± 2,73 | 31,4 ± 3,0 | 0,02 |
+| ruido_kalman | PPO | 97% | 1,35 ± 0,49 | 20,6 ± 2,4 | 0,47 |
+| ruido_kalman | A\* reactivo | 100% | 2,82 ± 0,89 | 13,7 ± 1,2 | 0,09 |
+| ruido_kalman | A\* plan fijo | 83% | 14,05 ± 4,05 | 23,7 ± 3,7 | 0,02 |
+| no_visto_grande | PPO | 87% | 7,51 ± 4,84 | 37,1 ± 7,1 | 0,52 |
+| no_visto_grande | A\* reactivo | 100% | 1,00 ± 0,84 | 18,8 ± 1,5 | 0,19 |
+| no_visto_grande | A\* plan fijo | 100% | 5,50 ± 1,62 | 20,8 ± 1,8 | 0,04 |
+| no_visto_muros | PPO | 72% | 2,26 ± 1,88 | 45,9 ± 7,2 | 0,44 |
+| no_visto_muros | A\* reactivo | 100% | 0,71 ± 0,43 | 15,2 ± 1,2 | 0,18 |
+| no_visto_muros | A\* plan fijo | 99% | 3,24 ± 2,05 | 17,4 ± 2,4 | 0,03 |
+| no_visto_rapido | PPO | 96% | 1,32 ± 0,40 | 19,3 ± 2,4 | 0,46 |
+| no_visto_rapido | A\* reactivo | 99% | 1,61 ± 1,08 | 13,0 ± 1,4 | 0,14 |
+| no_visto_rapido | A\* plan fijo | 97% | 6,61 ± 1,95 | 15,7 ± 2,0 | 0,04 |
+| colaborativo (4 drones) | MAPPO | 78% | 0,68 ± 0,21 | 40,8 ± 2,8 | 0,11 |
+| colaborativo | IPPO | 80% | 0,88 ± 0,24 | 39,9 ± 2,7 | 0,10 |
+| colaborativo | A\* reactivo | 97% | 1,45 ± 0,91 | 17,2 ± 1,8 | 0,10 |
+| colaborativo | A\* plan fijo | 62% | 47,71 ± 11,95 | 32,6 ± 4,3 | 0,02 |
+| show_luces (6 drones, formación V) | MAPPO | 74% | 0,64 ± 0,24 | 50,1 ± 1,7 | 0,10 |
+| show_luces | MAPPO entrenado en 'colaborativo' | 45% | 1,27 ± 0,27 | 53,1 ± 1,9 | 0,09 |
+| show_luces | IPPO entrenado en 'colaborativo' | 76% | 2,18 ± 0,35 | 47,3 ± 2,2 | 0,09 |
+| show_luces | A\* reactivo | 99% | 2,19 ± 0,36 | 19,2 ± 1,1 | 0,09 |
+| show_luces | A\* plan fijo | 46% | 48,31 ± 9,54 | 40,3 ± 4,3 | 0,02 |
+| no_visto_enjambre | MAPPO | 71% | 1,82 ± 0,80 | 48,3 ± 3,6 | 0,12 |
+| no_visto_enjambre | IPPO | 74% | 2,94 ± 1,33 | 44,1 ± 3,7 | 0,11 |
+| no_visto_enjambre | A\* reactivo | 99% | 2,04 ± 1,28 | 17,0 ± 1,9 | 0,08 |
+| no_visto_enjambre | A\* plan fijo | 28% | 63,12 ± 9,08 | 54,2 ± 5,0 | 0,01 |
 
-Una política aleatoria logra entre 0% y 6% de éxito en todos los escenarios (ver `results/eval/resumen.csv`).
+En show_luces, la fila "IPPO" es el modelo IPPO entrenado en 'colaborativo' y aplicado sin reentrenar. Una política aleatoria logra entre 0% y 9% de éxito en todos los escenarios (ver `results/eval/resumen.csv`).
 
 ![Comparación un dron](results/figures/comparacion_un_dron.png)
 ![Comparación enjambre](results/figures/comparacion_enjambre.png)
@@ -73,38 +79,44 @@ Una política aleatoria logra entre 0% y 6% de éxito en todos los escenarios (v
 
 ## 2. Hipótesis
 
+Todas las pruebas son pareadas sobre los mismos 100 episodios (`results/eval/pruebas_estadisticas.csv`).
+
 ### H1: el DRL reduce las colisiones al menos un 30% frente a métodos heurísticos → **se cumple frente a A\* con plan fijo; frente a A\* reactivo, solo con sensores ruidosos y en el show de luces**
 
-| Comparación | Colisiones DRL | Colisiones A\* | Cambio | p (Welch) |
+| Comparación | Colisiones DRL | Colisiones A\* | Cambio | p (t pareada) |
 |---|---|---|---|---|
-| dinamico, vs A\* plan fijo | 0,56 | 4,30 | −87% | < 0,001 |
-| ruido_gps, vs A\* reactivo | 0,85 | 6,02 | −86% | < 0,001 |
-| ruido_kalman, vs A\* reactivo | 0,82 | 2,11 | −61% | < 0,001 |
-| colaborativo, vs A\* plan fijo | 1,12 | 45,19 | −98% | < 0,001 |
-| show_luces, vs A\* reactivo | 0,87 | 2,11 | −59% | < 0,001 |
-| dinamico, vs A\* reactivo | 0,56 | 0,33 | +70% | 0,24 (sin diferencia significativa) |
-| colaborativo, vs A\* reactivo | 1,12 | 1,14 | −2% | 0,92 (sin diferencia significativa) |
-| no_visto_grande, vs A\* reactivo | 10,82 | 0,61 | mucho peor | 0,001 |
+| dinamico, vs A\* plan fijo | 0,47 | 4,37 | −89% | < 0,001 |
+| ruido_gps, vs A\* plan fijo | 1,13 | 11,85 | −90% | < 0,001 |
+| colaborativo, vs A\* plan fijo | 0,68 | 47,71 | −99% | < 0,001 |
+| show_luces, vs A\* plan fijo | 0,64 | 48,31 | −99% | < 0,001 |
+| ruido_gps, vs A\* reactivo | 1,13 | 6,48 | −83% | < 0,001 |
+| ruido_kalman, vs A\* reactivo | 1,35 | 2,82 | −52% | 0,002 |
+| show_luces, vs A\* reactivo | 0,64 | 2,19 | −71% | < 0,001 |
+| colaborativo, vs A\* reactivo | 0,68 | 1,45 | −53% | 0,11 (no significativo) |
+| dinamico, vs A\* reactivo | 0,47 | 0,29 | +62% | 0,28 (no significativo) |
+| no_visto_grande, vs A\* reactivo | 7,51 | 1,00 | mucho peor | 0,01 |
 
-### H2: el DRL reduce el tiempo de misión → **no se cumple en general**
+### H2: el DRL reduce el tiempo de misión → **no se cumple frente a A\* reactivo; se cumple frente a A\* con plan fijo solo con GPS ruidoso**
 
-A\* reactivo encuentra la ruta más corta y es más rápido en casi todos los escenarios (por ejemplo, dinámico 11,1 vs 14,7 pasos; colaborativo 17,4 vs 37,0). Las excepciones son con GPS ruidoso: PPO tarda 19,3 pasos contra 21,9 de A\* reactivo (−12%, p = 0,075, no significativo) y 23,9 de A\* plan fijo (−19%, p = 0,006). En el enjambre, los drones DRL ceden el paso y esperan más, lo que reduce choques pero alarga la misión.
+A\* reactivo encuentra la ruta más corta y es más rápido en casi todos los escenarios (por ejemplo, dinámico 10,6 vs 16,0 pasos; colaborativo 17,2 vs 40,8). Con GPS ruidoso, PPO y A\* reactivo empatan (22,0 vs 23,3 pasos, p = 0,48). Frente a A\* con plan fijo, PPO es 30% más rápido con GPS ruidoso (22,0 vs 31,4, p < 0,001); en el resto de los escenarios la diferencia no es significativa o favorece a A\*. En el enjambre, los drones DRL ceden el paso y esperan más, lo que reduce choques pero alarga la misión.
 
-### H3: la fusión de sensores con Kalman da robustez frente al ruido → **se cumple**
+### H3: la fusión de sensores con Kalman da robustez frente al ruido → **se cumple para el planificador reactivo; el DRL es robusto con o sin Kalman**
 
-- Error medio de posición: 1,26 celdas con GPS crudo → 0,49 con Kalman (−61%).
-- A\* reactivo: colisiones 6,02 → 2,11 (−65%) y tiempo 21,9 → 13,7 pasos (−37%) al pasar de GPS crudo a Kalman.
-- PPO ya es robusto al ruido sin Kalman (0,85 vs 0,82 colisiones y 98% de éxito en ambos casos): la política aprende a compensar el ruido usando la ventana local del LIDAR, que es relativa al dron.
+Con el mismo ruido de GPS en ambos casos (misma secuencia aleatoria):
+- Error medio de posición: 1,24 celdas con GPS crudo → 0,47–0,51 con Kalman (−60%).
+- A\* reactivo: colisiones 6,48 → 2,82 (−56%), tiempo 23,3 → 13,7 pasos (−41%) y éxito 97% → 100%.
+- PPO: 97% de éxito en ambos casos y colisiones similares (1,13 vs 1,35). La política aprende a compensar el ruido usando la ventana local del LIDAR, que es relativa al dron.
+- A\* con plan fijo no mejora con Kalman (éxito 88% → 83%, colisiones 11,9 → 14,1): con una ruta rígida, una estimación más suave pero con retraso no alcanza para esquivar obstáculos móviles.
 
-### H4: más de 80% de éxito en escenarios no vistos → **se cumple parcialmente**
+### H4: más de 80% de éxito en escenarios no vistos → **se cumple parcialmente (en 2 de 5 escenarios)**
 
-| Escenario no visto | Modelo | Éxito | ¿> 80%? |
-|---|---|---|---|
-| no_visto_rapido (obstáculos más rápidos y más numerosos) | PPO entrenado en dinamico | 100% | Sí |
-| no_visto_grande (grilla 16×16, más densa) | PPO entrenado en dinamico | 90% | Sí |
-| no_visto_muros (muros con huecos) | PPO entrenado en dinamico | 54% | No |
-| no_visto_enjambre (formación en cuadrado, más obstáculos) | MAPPO entrenado en colaborativo | 80% | En el límite (74,7% de media en 3 semillas) |
-| show_luces (6 drones, formación V) | MAPPO entrenado en colaborativo | 27% | No |
+| Escenario no visto | Modelo | Éxito | Media en 3 semillas | ¿> 80%? |
+|---|---|---|---|---|
+| no_visto_rapido (obstáculos más rápidos y más numerosos) | PPO entrenado en dinamico | 96% | 97,0% | Sí |
+| no_visto_grande (grilla 16×16, más densa) | PPO entrenado en dinamico | 87% | 87,3% | Sí |
+| no_visto_muros (muros con huecos) | PPO entrenado en dinamico | 72% | 68,3% | No |
+| no_visto_enjambre (formación en cuadrado, más obstáculos) | MAPPO entrenado en colaborativo | 71% | 70,3% | No |
+| show_luces (6 drones, formación V) | MAPPO entrenado en colaborativo | 45% | 53,7% | No |
 
 La política aprende a esquivar lo que ve en su ventana de 7×7, pero no planifica a largo plazo: los muros largos generan callejones sin salida que A\* resuelve porque conoce el mapa completo.
 
@@ -116,23 +128,21 @@ Tres entrenamientos independientes de cada modelo (semillas 0, 1 y 2), 100 episo
 
 | Modelo | Escenario | Éxito (media ± desvío) | Colisiones | Tiempo |
 |---|---|---|---|---|
-| PPO dinamico | dinamico | 100,0% ± 0,0 | 0,37 ± 0,17 | 14,9 ± 0,6 |
-| PPO dinamico | no_visto_grande | 90,7% ± 1,2 | 10,37 ± 0,72 | 33,6 ± 1,0 |
-| PPO dinamico | no_visto_muros | 57,3% ± 4,2 | 1,61 ± 0,52 | 56,0 ± 2,1 |
-| PPO dinamico | no_visto_rapido | 99,0% ± 1,0 | 1,06 ± 0,37 | 16,1 ± 0,7 |
-| MAPPO colaborativo | colaborativo | 88,0% ± 2,6 | 1,04 ± 0,07 | 36,7 ± 0,4 |
-| MAPPO colaborativo | show_luces (transferido) | 49,0% ± 19,3 | 1,37 ± 0,29 | 51,7 ± 4,6 |
-| MAPPO colaborativo | no_visto_enjambre | 74,7% ± 4,6 | 3,38 ± 1,23 | 47,4 ± 2,1 |
-
-Los resultados de un dron son estables entre semillas. La transferencia del enjambre a una formación distinta varía mucho (de 27% a 70% según la semilla).
+| PPO dinamico | dinamico | 97,0% ± 2,0 | 0,63 ± 0,17 | 17,3 ± 1,5 |
+| PPO dinamico | no_visto_grande | 87,3% ± 0,6 | 6,90 ± 0,55 | 36,5 ± 0,6 |
+| PPO dinamico | no_visto_muros | 68,3% ± 4,0 | 2,19 ± 0,28 | 47,6 ± 2,8 |
+| PPO dinamico | no_visto_rapido | 97,0% ± 1,0 | 1,21 ± 0,19 | 19,0 ± 0,9 |
+| MAPPO colaborativo | colaborativo | 82,0% ± 3,5 | 0,84 ± 0,25 | 38,9 ± 1,7 |
+| MAPPO colaborativo | show_luces (transferido) | 53,7% ± 7,5 | 1,79 ± 0,48 | 50,1 ± 2,7 |
+| MAPPO colaborativo | no_visto_enjambre | 70,3% ± 6,0 | 2,11 ± 0,46 | 48,2 ± 2,4 |
 
 ---
 
 ## 4. Ablaciones
 
-**Crítico centralizado (MAPPO) vs crítico local (IPPO).** Con este presupuesto, el crítico centralizado no mostró una ventaja clara: IPPO logró 92% en colaborativo contra 86% de MAPPO, y MAPPO fue mejor en el escenario no visto (80% vs 74%). Las diferencias están dentro de la variabilidad entre semillas. Coincide con lo reportado por Yu et al. (2022) y de Witt et al. (2020), donde IPPO resulta competitivo en tareas cooperativas sencillas.
+**Crítico centralizado (MAPPO) vs crítico local (IPPO).** Con este presupuesto, el crítico centralizado no mostró ventaja: IPPO logró 80% en colaborativo contra 78% de MAPPO, 74% contra 71% en el escenario no visto, y 76% contra 45% al transferirse al show de luces. Las diferencias en los escenarios de entrenamiento están dentro de la variabilidad entre semillas. Coincide con lo reportado por de Witt et al. (2020) y Yu et al. (2022), donde IPPO resulta competitivo en tareas cooperativas sencillas.
 
-**Memoria de celdas visitadas.** Agregar a la observación una capa con las celdas que el dron ya visitó mejoró la generalización. Comparación con el mismo protocolo, antes de fijar la semilla de muestreo por episodio:
+**Memoria de celdas visitadas.** Agregar a la observación una capa con las celdas que el dron ya visitó mejoró la generalización. Esta comparación se midió con una versión anterior del simulador (antes de separar los generadores aleatorios), con el mismo protocolo de 100 episodios:
 
 | Escenario | Sin memoria | Con memoria |
 |---|---|---|
@@ -148,11 +158,11 @@ Los resultados de un dron son estables entre semillas. La transferencia del enja
 
 | Afirmación en la tesis | Medido aquí | Comentario |
 |---|---|---|
-| Éxito del 92% | 98–100% con un dron; 86–92% en enjambre de 4; 70% en el show de 6 | Coincide en orden de magnitud |
-| Colisiones −81% (4,2 → 0,8) | −86% a −98% vs A\* plan fijo; −59% a −86% vs A\* reactivo con ruido o en el show; sin diferencia vs A\* reactivo en dinámico | Se reproduce frente al heurístico con plan fijo |
-| Tiempo de misión −22% vs A\* | +30% a +170% más lento que A\* reactivo; −19% solo con GPS ruidoso vs A\* plan fijo | No se reproduce |
-| 85% de eficacia en escenario no visto | 90–100% en 2 de 3 escenarios de un dron; 80% en enjambre; 54% con muros | Se reproduce parcialmente |
-| Planificación 45 → 18 ms | PPO ~0,4–0,6 ms/decisión, A\* 0,03–0,2 ms en grillas de 10 a 16 celdas | En grillas pequeñas A\* es más rápido; el costo de A\* crece con el tamaño del mapa y el de la red no |
+| Éxito del 92% | 97–99% con un dron; 78–80% en enjambre de 4; 74–76% en el show de 6 | Con un dron se supera; con enjambre queda por debajo |
+| Colisiones −81% (4,2 → 0,8) | −89% a −99% vs A\* plan fijo; −52% a −83% vs A\* reactivo con ruido o en el show; sin diferencia significativa vs A\* reactivo en dinámico y colaborativo | Se reproduce frente al heurístico con plan fijo |
+| Tiempo de misión −22% vs A\* | −30% solo con GPS ruidoso vs A\* plan fijo; en el resto, igual o más lento | No se reproduce en general |
+| 85% de eficacia en escenario no visto | 96% y 87% en 2 escenarios de un dron; 72% con muros; 71% en enjambre | Se reproduce parcialmente |
+| Planificación 45 → 18 ms | PPO ~0,4–0,5 ms/decisión, A\* 0,03–0,2 ms en grillas de 10 a 16 celdas | En grillas pequeñas A\* es más rápido; el costo de A\* crece con el tamaño del mapa y el de la red no |
 
 ## 6. Limitaciones
 
