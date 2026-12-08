@@ -1,23 +1,46 @@
 #!/usr/bin/env bash
 # Reentrena todos los modelos y regenera todos los resultados (~1 h en 4 núcleos de CPU).
+# Si algún entrenamiento falla, el script se detiene antes de evaluar, para no mezclar
+# modelos nuevos con modelos viejos.
 set -euo pipefail
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
 mkdir -p runs
 
-python train.py --scenario dinamico     > runs/ppo_dinamico_s0.log 2>&1 &
-python train.py --scenario estatico     > runs/ppo_estatico_s0.log 2>&1 &
-python train.py --scenario ruido_gps    > runs/ppo_ruido_gps_s0.log 2>&1 &
-python train.py --scenario ruido_kalman > runs/ppo_ruido_kalman_s0.log 2>&1 &
-wait
-python train.py --scenario dinamico --seed 1 > runs/ppo_dinamico_s1.log 2>&1 &
-python train.py --scenario dinamico --seed 2 > runs/ppo_dinamico_s2.log 2>&1 &
-python train_mappo.py --scenario colaborativo              > runs/mappo_colaborativo_s0.log 2>&1 &
-python train_mappo.py --scenario colaborativo --critic local > runs/ippo_colaborativo_s0.log 2>&1 &
-wait
-python train_mappo.py --scenario show_luces          > runs/mappo_show_luces_s0.log 2>&1 &
-python train_mappo.py --scenario colaborativo --seed 1 > runs/mappo_colaborativo_s1.log 2>&1 &
-python train_mappo.py --scenario colaborativo --seed 2 > runs/mappo_colaborativo_s2.log 2>&1 &
-wait
+run_batch() {
+  # Cada argumento: "nombre_del_log|comando"
+  local pids=() names=() failed=0
+  for job in "$@"; do
+    local name="${job%%|*}" cmd="${job#*|}"
+    bash -c "$cmd" > "runs/$name.log" 2>&1 &
+    pids+=($!)
+    names+=("$name")
+  done
+  for k in "${!pids[@]}"; do
+    if ! wait "${pids[$k]}"; then
+      echo "ERROR: falló el entrenamiento ${names[$k]} (ver runs/${names[$k]}.log)" >&2
+      failed=1
+    fi
+  done
+  if [ "$failed" -ne 0 ]; then
+    echo "Se cancela la evaluación: hay entrenamientos fallidos." >&2
+    exit 1
+  fi
+}
+
+run_batch \
+  "ppo_dinamico_s0|python train.py --scenario dinamico" \
+  "ppo_estatico_s0|python train.py --scenario estatico" \
+  "ppo_ruido_gps_s0|python train.py --scenario ruido_gps" \
+  "ppo_ruido_kalman_s0|python train.py --scenario ruido_kalman"
+run_batch \
+  "ppo_dinamico_s1|python train.py --scenario dinamico --seed 1" \
+  "ppo_dinamico_s2|python train.py --scenario dinamico --seed 2" \
+  "mappo_colaborativo_s0|python train_mappo.py --scenario colaborativo" \
+  "ippo_colaborativo_s0|python train_mappo.py --scenario colaborativo --critic local"
+run_batch \
+  "mappo_show_luces_s0|python train_mappo.py --scenario show_luces" \
+  "mappo_colaborativo_s1|python train_mappo.py --scenario colaborativo --seed 1" \
+  "mappo_colaborativo_s2|python train_mappo.py --scenario colaborativo --seed 2"
 
 python evaluate.py
 python evaluate_seeds.py
