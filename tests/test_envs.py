@@ -173,3 +173,15 @@ def test_fixed_plan_does_not_get_stuck_against_static_wall():
         sim.step(agent.act_all(sim))
     assert sim.path_len[0] > 0 and sim.collisions[0] < 30
     assert agent.searches == 1
+
+
+@pytest.mark.parametrize("name,seed", [("ruido_gps", 10041), ("ruido_kalman", 10090)])
+def test_fixed_plan_reaches_goal_in_noisy_regressions(name, seed):
+    """Regresiones: el avance no retrocede y el campo de reingreso ignora celdas bloqueadas."""
+    agent = AStarAgent(replan=False)
+    sim = GridSwarm(scenarios.get(name), seed=seed)
+    sim.reset()
+    agent.reset()
+    while not (sim.all_reached or sim.timeout):
+        sim.step(agent.act_all(sim))
+    assert sim.all_reached and agent.searches == 1

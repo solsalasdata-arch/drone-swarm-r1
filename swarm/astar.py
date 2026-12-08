@@ -61,6 +61,8 @@ def _distance_to_cells(blocked: np.ndarray, cells) -> np.ndarray:
     dist = np.full(blocked.shape, np.inf)
     queue = deque()
     for c in cells:
+        if blocked[c]:  # solo celdas transitables (la posición creída inicial puede caer en una pared)
+            continue
         dist[c] = 0
         queue.append(c)
     while queue:
@@ -116,26 +118,33 @@ class AStarAgent:
         return _DELTA_TO_ACTION.get(delta, 0)
 
     def _follow_fixed_plan(self, sim: GridSwarm, i: int, pos, goal) -> int:
-        """Sigue la ruta calculada al despegar, sin volver a buscar.
+        """Sigue la ruta calculada al despegar, sin volver a buscar con A*.
 
-        Al crear el plan también se calcula, una sola vez, un campo de distancia a la ruta
-        sobre el mapa estático. Si la posición creída está en la ruta, va al punto siguiente; si el ruido del GPS la deja fuera, da un paso válido en el mapa estático que
-        la acerque a la ruta.
+        El avance sobre la ruta nunca retrocede. Si la posición creída está en el tramo
+        pendiente, va al punto siguiente. Si el ruido del GPS la deja fuera, da un paso libre
+        de obstáculos estáticos que la acerque a ese tramo, guiado por un campo de distancia
+        (BFS) que se rehace solo cuando cambia el avance.
         """
         if i not in self.plans:
-            plan = self._search(sim.static, pos, goal) or [pos]
-            self.plans[i] = plan
+            self.plans[i] = self._search(sim.static, pos, goal) or [pos]
             self.progress[i] = 0
-            self.fields[i] = _distance_to_cells(sim.static, plan)
+            self.fields[i] = None
         plan = self.plans[i]
-        if pos in plan:  # la ruta de A* no repite celdas: la posición creída fija el avance
-            k = plan.index(pos)
-            self.progress[i] = k
+        k = self.progress[i]
+        # El avance nunca retrocede: una lectura de GPS sobre un tramo ya recorrido no lo reinicia
+        if pos in plan[k:]:
+            k_new = plan.index(pos, k)
+            if k_new != k:
+                self.fields[i] = None
+            k = self.progress[i] = k_new
             if k + 1 >= len(plan):
                 return 0
             nxt = plan[k + 1]
             return _DELTA_TO_ACTION.get((nxt[0] - pos[0], nxt[1] - pos[1]), 0)
-        # Fuera de la ruta: volver a ella por un paso libre de obstáculos estáticos
+        # Fuera de la ruta: volver a un punto pendiente por pasos libres de obstáculos estáticos.
+        # El campo de distancia (BFS, no una búsqueda A*) se rehace solo cuando cambia el avance.
+        if self.fields[i] is None:
+            self.fields[i] = _distance_to_cells(sim.static, plan[k + 1 :] or plan[-1:])
         field = self.fields[i]
         best, best_d = 0, field[pos]
         for a in range(1, len(ACTIONS)):
