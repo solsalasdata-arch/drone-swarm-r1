@@ -41,7 +41,21 @@ run_batch \
   "mappo_show_luces_s0|python train_mappo.py --scenario show_luces" \
   "mappo_colaborativo_s1|python train_mappo.py --scenario colaborativo --seed 1" \
   "mappo_colaborativo_s2|python train_mappo.py --scenario colaborativo --seed 2"
+# Variante "+ mapa": la observación agrega la pista global del mapa estático (ver swarm/core.py)
+run_batch \
+  "ppo_mapa_dinamico_s0|python train.py --mapa --scenario dinamico" \
+  "ppo_mapa_dinamico_s1|python train.py --mapa --scenario dinamico --seed 1" \
+  "ppo_mapa_dinamico_s2|python train.py --mapa --scenario dinamico --seed 2" \
+  "ppo_mapa_ruido_gps_s0|python train.py --mapa --scenario ruido_gps"
+run_batch \
+  "mappo_mapa_colaborativo_s0|python train_mappo.py --mapa --scenario colaborativo" \
+  "mappo_mapa_show_luces_s0|python train_mappo.py --mapa --scenario show_luces" \
+  "mappo_mapa_colaborativo_s1|python train_mappo.py --mapa --scenario colaborativo --seed 1" \
+  "ppo_mapa_ruido_kalman_s0|python train.py --mapa --scenario ruido_kalman"
+run_batch \
+  "mappo_mapa_colaborativo_s2|python train_mappo.py --mapa --scenario colaborativo --seed 2"
 
 python evaluate.py
 python evaluate_seeds.py
 python export_episodes.py --episodes 5
+python export_policies.py

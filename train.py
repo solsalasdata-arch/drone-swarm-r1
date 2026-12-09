@@ -4,6 +4,7 @@ Ejemplos:
     python train.py                                   # escenario dinámico, 1M pasos
     python train.py --scenario estatico --timesteps 100000
     python train.py --scenario ruido_kalman --seed 1
+    python train.py --mapa                            # variante "PPO + mapa" (pista global)
 
 El modelo se guarda en models/ppo_<escenario>_s<semilla>.zip y la curva de
 aprendizaje en results/training/ppo_<escenario>_s<semilla>.csv.
@@ -17,6 +18,7 @@ from stable_baselines3 import PPO
 from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.env_util import make_vec_env
 
+from swarm import scenarios
 from swarm.envs import DroneNavEnv
 from swarm.utils import MODELS_DIR, RESULTS_DIR, set_global_seed
 
@@ -49,6 +51,7 @@ class EpisodeLogger(BaseCallback):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scenario", default="dinamico")
+    ap.add_argument("--mapa", action="store_true", help="agrega la pista global del mapa estático a la observación")
     ap.add_argument("--timesteps", type=int, default=1_000_000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n-envs", type=int, default=8)
@@ -56,8 +59,10 @@ def main():
     args = ap.parse_args()
 
     set_global_seed(args.seed)
-    name = args.name or f"ppo_{args.scenario}_s{args.seed}"
-    env = make_vec_env(DroneNavEnv, n_envs=args.n_envs, seed=args.seed, env_kwargs={"scenario": args.scenario})
+    prefix = "ppo_mapa" if args.mapa else "ppo"
+    name = args.name or f"{prefix}_{args.scenario}_s{args.seed}"
+    sc = scenarios.get(args.scenario).with_(global_hint=args.mapa)
+    env = make_vec_env(DroneNavEnv, n_envs=args.n_envs, seed=args.seed, env_kwargs={"scenario": sc})
     model = PPO(
         "MlpPolicy",
         env,

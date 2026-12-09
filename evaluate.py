@@ -36,11 +36,26 @@ SINGLE_MODEL = {
     "no_visto_rapido": "ppo_dinamico_s0",
 }
 MULTI_MODEL = {s: "colaborativo_s0" for s in ["colaborativo", "show_luces", "no_visto_enjambre"]}
+# Variante "+ mapa" (pista global del mapa estático en la observación)
+SINGLE_MAPA = {
+    "estatico": "ppo_mapa_dinamico_s0",  # no se entrena en 'estatico': se usa el modelo de 'dinamico'
+    "dinamico": "ppo_mapa_dinamico_s0",
+    "ruido_gps": "ppo_mapa_ruido_gps_s0",
+    "ruido_kalman": "ppo_mapa_ruido_kalman_s0",
+    "no_visto_grande": "ppo_mapa_dinamico_s0",
+    "no_visto_muros": "ppo_mapa_dinamico_s0",
+    "no_visto_rapido": "ppo_mapa_dinamico_s0",
+}
+MULTI_MAPA = {"colaborativo": "mappo_mapa_colaborativo_s0", "show_luces": "mappo_mapa_show_luces_s0",
+              "no_visto_enjambre": "mappo_mapa_colaborativo_s0"}
+DRL_METHODS = ["ppo", "mappo", "ppo_mapa", "mappo_mapa"]
 
 LABELS = {
     "ppo": "PPO (DRL)",
     "mappo": "MAPPO (DRL, CTDE)",
     "ippo": "IPPO (DRL, sin crítico central)",
+    "ppo_mapa": "PPO + mapa (DRL)",
+    "mappo_mapa": "MAPPO + mapa (DRL, CTDE)",
     "mappo_transferido": "MAPPO entrenado en 'colaborativo'",
     "astar": "A* reactivo",
     "astar_fijo": "A* plan fijo",
@@ -54,12 +69,14 @@ class SB3Policy:
 
         self.model = PPO.load(path, device="cpu")
         self.deterministic = deterministic
+        self.obs_len = self.model.observation_space.shape[0]
 
     def reset(self):
         pass
 
     def act_all(self, sim):
-        obs = np.stack([sim.observe(i) for i in range(sim.n)])
+        hint = self.obs_len > sim.cfg.with_(global_hint=False).obs_dim  # modelo "+ mapa"
+        obs = np.stack([sim.observe(i, hint=hint) for i in range(sim.n)])
         a, _ = self.model.predict(obs, deterministic=self.deterministic)
         return np.asarray(a).reshape(sim.n)
 
@@ -109,6 +126,9 @@ def policies_for(scenario):
         path = os.path.join(MODELS_DIR, SINGLE_MODEL[scenario] + ".zip")
         if os.path.exists(path):
             pols = {"ppo": SB3Policy(path), **pols}
+        path = os.path.join(MODELS_DIR, SINGLE_MAPA[scenario] + ".zip")
+        if os.path.exists(path):
+            pols = {"ppo_mapa": SB3Policy(path), **pols}
     else:
         from swarm.mappo import MAPPOPolicy
 
@@ -122,6 +142,9 @@ def policies_for(scenario):
             path = os.path.join(MODELS_DIR, f"{algo}_{MULTI_MODEL[scenario]}.pt")
             if algo not in extra and os.path.exists(path):
                 extra[algo] = MAPPOPolicy(path, deterministic=False)
+        path = os.path.join(MODELS_DIR, MULTI_MAPA[scenario] + ".pt")
+        if os.path.exists(path):
+            extra["mappo_mapa"] = MAPPOPolicy(path, deterministic=False)
         pols = {**extra, **pols}
     return cfg, pols
 
@@ -135,36 +158,38 @@ def statistics(df):
     """
     rows = []
     for sc, g in df.groupby("escenario", sort=False):
-        drl_name = "mappo" if "mappo" in set(g.metodo) else "ppo"
-        drl = g[g.metodo == drl_name].set_index("episodio")
-        if drl.empty:
-            continue
-        for base in ("astar", "astar_fijo"):
-            b = g[g.metodo == base].set_index("episodio")
-            pair = drl.join(b, lsuffix="_drl", rsuffix="_base", how="inner")
-            assert len(pair) == len(drl) == len(b), "episodios sin pareja"
-            row = {"escenario": sc, "drl": drl_name, "base": base, "pares": len(pair)}
-            for m in ("colisiones", "tiempo_mision"):
-                x, y = pair[f"{m}_drl"], pair[f"{m}_base"]
-                row[f"{m}_drl"] = x.mean()
-                row[f"{m}_base"] = y.mean()
-                row[f"{m}_cambio_%"] = 100 * (x.mean() - y.mean()) / y.mean() if y.mean() else np.nan
-                row[f"{m}_p_pareada"] = stats.ttest_rel(x, y).pvalue if (x - y).std() > 0 else 1.0
-            only_drl = int(((pair.exito_drl == 1) & (pair.exito_base == 0)).sum())
-            only_base = int(((pair.exito_drl == 0) & (pair.exito_base == 1)).sum())
-            row["exito_drl"] = pair.exito_drl.mean()
-            row["exito_base"] = pair.exito_base.mean()
-            row["exito_solo_drl"] = only_drl
-            row["exito_solo_base"] = only_base
-            n_disc = only_drl + only_base
-            row["exito_p_mcnemar"] = stats.binomtest(only_drl, n_disc, 0.5).pvalue if n_disc else 1.0
-            rows.append(row)
+        for drl_name in [m for m in DRL_METHODS if m in set(g.metodo)]:
+            drl = g[g.metodo == drl_name].set_index("episodio")
+            bases = ["astar", "astar_fijo"]
+            if drl_name.endswith("_mapa") and drl_name[:-5] in set(g.metodo):
+                bases.append(drl_name[:-5])  # efecto de agregar el mapa: misma red con y sin pista
+            for base in bases:
+                b = g[g.metodo == base].set_index("episodio")
+                pair = drl.join(b, lsuffix="_drl", rsuffix="_base", how="inner")
+                assert len(pair) == len(drl) == len(b), "episodios sin pareja"
+                row = {"escenario": sc, "drl": drl_name, "base": base, "pares": len(pair)}
+                for m in ("colisiones", "tiempo_mision"):
+                    x, y = pair[f"{m}_drl"], pair[f"{m}_base"]
+                    row[f"{m}_drl"] = x.mean()
+                    row[f"{m}_base"] = y.mean()
+                    row[f"{m}_cambio_%"] = 100 * (x.mean() - y.mean()) / y.mean() if y.mean() else np.nan
+                    row[f"{m}_p_pareada"] = stats.ttest_rel(x, y).pvalue if (x - y).std() > 0 else 1.0
+                only_drl = int(((pair.exito_drl == 1) & (pair.exito_base == 0)).sum())
+                only_base = int(((pair.exito_drl == 0) & (pair.exito_base == 1)).sum())
+                row["exito_drl"] = pair.exito_drl.mean()
+                row["exito_base"] = pair.exito_base.mean()
+                row["exito_solo_drl"] = only_drl
+                row["exito_solo_base"] = only_base
+                n_disc = only_drl + only_base
+                row["exito_p_mcnemar"] = stats.binomtest(only_drl, n_disc, 0.5).pvalue if n_disc else 1.0
+                rows.append(row)
     return pd.DataFrame(rows)
 
 
 COLORS = {  # paleta categórica en orden fijo
     "ppo": "#257de0", "mappo": "#257de0", "astar": "#f47230", "astar_fijo": "#00b894",
     "aleatorio": "#f2a600", "ippo": "#ee7fac", "mappo_transferido": "#6a4ce2",
+    "ppo_mapa": "#6a4ce2", "mappo_mapa": "#6a4ce2",
 }
 
 
@@ -184,7 +209,7 @@ def plot(summary, out_dir):
         sub = summary[summary.escenario.isin(scs) & (summary.metodo != "aleatorio")]
         if sub.empty:
             continue
-        methods = [m for m in ["ppo", "mappo", "mappo_transferido", "ippo", "astar", "astar_fijo"] if m in set(sub.metodo)]
+        methods = [m for m in ["ppo", "mappo", "ppo_mapa", "mappo_mapa", "ippo", "astar", "astar_fijo"] if m in set(sub.metodo)]
         fig, axes = plt.subplots(len(metrics), 1, figsize=(10, 9), sharex=True)
         x = np.arange(len(scs))
         w = 0.8 / len(methods)

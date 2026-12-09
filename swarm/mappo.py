@@ -225,12 +225,14 @@ class MAPPOPolicy:
     def __init__(self, path: str, deterministic: bool = True):
         self.actor = MAPPO.load_actor(path)
         self.deterministic = deterministic
+        self.obs_len = next(self.actor.parameters()).shape[1]
 
     def reset(self):
         pass
 
     @torch.no_grad()
     def act_all(self, sim: GridSwarm) -> np.ndarray:
-        obs = torch.as_tensor(np.stack([sim.observe(i) for i in range(sim.n)]))
+        hint = self.obs_len > sim.cfg.with_(global_hint=False).obs_dim  # modelo "+ mapa"
+        obs = torch.as_tensor(np.stack([sim.observe(i, hint=hint) for i in range(sim.n)]))
         dist = self.actor(obs)
         return (dist.probs.argmax(-1) if self.deterministic else dist.sample()).numpy()

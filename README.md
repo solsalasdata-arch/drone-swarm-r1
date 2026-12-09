@@ -2,7 +2,7 @@
 
 Este repositorio contiene el marco experimental de mi Trabajo Final de la **Licenciatura en Ciencia de Datos (UCASAL)**: planificación autónoma de rutas y coordinación de enjambres de drones mediante **Deep Reinforcement Learning**, comparado contra un planificador clásico **A\***.
 
-📕 **[Trabajo Final completo (PDF)](./Drone_Swarm_DRL_Salas.pdf)** · 📊 **[Presentación de defensa](./Presentacion_Sol_Salas.pdf)** · 📈 **[Resultados reproducibles](./RESULTADOS.md)** · 🎮 **[Visor interactivo](./docs/index.html)**
+📕 **[Trabajo Final completo (PDF)](./Drone_Swarm_DRL_Salas.pdf)** · 📊 **[Presentación de defensa](./Presentacion_Sol_Salas.pdf)** · 📈 **[Resultados reproducibles](./RESULTADOS.md)** · 🎮 **[Simulador interactivo](./docs/simulador.html)** · 🎞️ **[Visor de episodios](./docs/index.html)**
 
 ---
 
@@ -19,6 +19,8 @@ Este repositorio contiene el marco experimental de mi Trabajo Final de la **Lice
 | MAPPO con crítico centralizado y ejecución descentralizada (CTDE), e IPPO como ablación | `swarm/mappo.py`, `train_mappo.py` | 4.x CTDE |
 | Evaluación: 100 episodios por escenario, CSV, gráficos, pruebas pareadas (t pareada y McNemar) | `evaluate.py`, `evaluate_seeds.py` | 5.6 Métricas, 7 Resultados |
 | Visualización interactiva (Pygame) y visor web comparativo | `play.py`, `docs/index.html` | 6 Caso de estudio |
+| Simulador web: cambiar parámetros (mapa, drones, obstáculos, ruido, Kalman) y comparar métodos en el navegador | `docs/simulador.html`, `docs/simulador.js`, `export_policies.py` | 7 Resultados |
+| Variante "+ mapa": la observación agrega la pista global del mapa estático | `swarm/core.py` (`global_hint`), `train.py --mapa`, `train_mappo.py --mapa` | 8.3 Líneas futuras |
 | Entorno mínimo original (Anexo 7.13) | `drone_env.py` | Anexo |
 | Tests automáticos | `tests/` | — |
 
@@ -51,6 +53,7 @@ python evaluate_seeds.py                    # variabilidad entre semillas de ent
 # Visualización
 python play.py --scenario show_luces        # ventana interactiva (teclas en pantalla)
 python export_episodes.py                   # graba episodios para docs/index.html
+python export_policies.py                   # redes para docs/simulador.html (se abre directo en el navegador)
 ```
 
 Los modelos entrenados ya están en `models/`, así que `evaluate.py`, `play.py` y el visor web funcionan sin volver a entrenar. Todo usa semillas fijas. Para reentrenar todos los modelos y regenerar todos los resultados de una vez: `./reproducir.sh` (~1 h en 4 núcleos).

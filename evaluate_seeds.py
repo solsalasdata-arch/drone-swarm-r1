@@ -18,6 +18,8 @@ from swarm.utils import MODELS_DIR, RESULTS_DIR
 GROUPS = {
     "ppo_dinamico": ["dinamico", "no_visto_grande", "no_visto_muros", "no_visto_rapido"],
     "mappo_colaborativo": ["colaborativo", "show_luces", "no_visto_enjambre"],
+    "ppo_mapa_dinamico": ["dinamico", "no_visto_grande", "no_visto_muros", "no_visto_rapido"],
+    "mappo_mapa_colaborativo": ["colaborativo", "show_luces", "no_visto_enjambre"],
 }
 
 

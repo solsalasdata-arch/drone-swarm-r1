@@ -27,6 +27,7 @@ OBS_SCALE = 10.0  # escala fija para el vector a la meta (independiente del tama
 # memoria de celdas ya visitadas por el propio dron (ayuda a salir de callejones sin salida)
 N_CHANNELS = 5
 VISIT_CAP = 4.0
+N_HINT = 4  # largo de la pista global (una entrada por dirección de movimiento)
 
 
 @dataclass
@@ -53,6 +54,9 @@ class ScenarioConfig:
     formation: str = "aleatoria"  # "aleatoria" | "linea" | "cuadrado" | "v"
     start_zone: str = "aleatoria"  # "aleatoria" | "base" (filas inferiores, como plataforma de despegue)
     view_radius: int = 3
+    # Pista global: para cada una de las 4 direcciones, cuánto cambia la distancia a la meta
+    # sobre el mapa estático (la misma información que usa A*). Variante "PPO + mapa".
+    global_hint: bool = False
     min_goal_frac: float = 0.7  # distancia mínima inicio-meta, como fracción del tamaño de la grilla
     sensor: SensorConfig = field(default_factory=SensorConfig)
     reward: RewardConfig = field(default_factory=RewardConfig)
@@ -66,7 +70,7 @@ class ScenarioConfig:
 
     @property
     def obs_dim(self) -> int:
-        return 3 + N_CHANNELS * self.window**2
+        return 3 + N_CHANNELS * self.window**2 + (N_HINT if self.global_hint else 0)
 
     @property
     def state_dim(self) -> int:
@@ -371,10 +375,38 @@ class GridSwarm:
             out[:3] = noisy_lidar(out[:3], flip, self.lidar_rng)
         return out
 
-    def observe(self, i: int) -> np.ndarray:
+    def route_hint(self, i: int) -> np.ndarray:
+        """Pista global del dron i: para arriba, abajo, izquierda y derecha, el cambio de la
+        distancia a la meta (búsqueda en anchura sobre el mapa estático), recortado a [-1, 1].
+        -1 = esa dirección acerca a la meta; +1 = aleja o está bloqueada. Usa la posición
+        ESTIMADA (GPS o Kalman), igual que A*, así que hereda el ruido de los sensores."""
+        out = np.zeros(N_HINT, dtype=np.float32)
+        if self.reached[i]:
+            return out
+        size = self.cfg.size
+        c = np.clip(np.rint(self.est[i]).astype(np.int64), 0, size - 1)
+        dist = self.dist_maps[i]
+        nbs = []
+        for a in range(1, N_ACTIONS):
+            nb = c + ACTIONS[a]
+            nbs.append(dist[nb[0], nb[1]] if 0 <= nb[0] < size and 0 <= nb[1] < size else np.inf)
+        d0 = dist[c[0], c[1]]
+        if not np.isfinite(d0):  # la estimación cayó sobre un obstáculo
+            finite = [d for d in nbs if np.isfinite(d)]
+            if not finite:
+                return out
+            d0 = min(finite) + 1
+        for k, d in enumerate(nbs):
+            out[k] = np.clip(d - d0, -1.0, 1.0) if np.isfinite(d) else 1.0
+        return out
+
+    def observe(self, i: int, hint: bool | None = None) -> np.ndarray:
         rel = (self.goals[i] - self.est[i]) / OBS_SCALE
         head = np.array([rel[0], rel[1], float(self.reached[i])], dtype=np.float32)
-        return np.concatenate([head, self.local_window(i).ravel()]).astype(np.float32)
+        parts = [head, self.local_window(i).ravel()]
+        if self.cfg.global_hint if hint is None else hint:
+            parts.append(self.route_hint(i))
+        return np.concatenate(parts).astype(np.float32)
 
     def global_state(self) -> np.ndarray:
         """Estado global (solo para el crítico centralizado en CTDE)."""
