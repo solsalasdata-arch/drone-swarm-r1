@@ -26,6 +26,8 @@ MODELS = [  # (archivo, etiqueta, escenario de entrenamiento)
     ("mappo_mapa_colaborativo_s0.pt", "MAPPO + mapa (entrenado en colaborativo)", "colaborativo"),
     ("mappo_show_luces_s0.pt", "MAPPO (entrenado en el show de luces)", "show_luces"),
     ("mappo_mapa_show_luces_s0.pt", "MAPPO + mapa (entrenado en el show de luces)", "show_luces"),
+    ("mappo_mapa_tiempo_colaborativo_s0.pt", "MAPPO + mapa + recompensa por tiempo (colaborativo)", "colaborativo"),
+    ("mappo_mapa_com_tiempo_colaborativo_s0.pt", "MAPPO + mapa + comunicación + tiempo (colaborativo)", "colaborativo"),
 ]
 
 
@@ -60,7 +62,12 @@ def main():
         mods = layers_of(path)
         in_dim = mods[0].weight.shape[1]
         base = scenarios.get(train_sc).with_(global_hint=False)
-        hint = in_dim > base.obs_dim
+        comm = False
+        if path.endswith(".pt"):
+            flags = torch.load(path, map_location="cpu", weights_only=False).get("obs_flags") or {}
+            comm = bool(flags.get("comm", False))
+        hint = in_dim > base.with_(comm=comm).obs_dim
+        base = base.with_(comm=comm)
         # Caso de prueba: una observación real y los logits que da PyTorch
         sim = GridSwarm(base, seed=123)
         sim.reset()
@@ -69,7 +76,7 @@ def main():
             x = torch.as_tensor(obs)
             logits = mods[2](torch.tanh(mods[1](torch.tanh(mods[0](x))))).numpy()
         out.append({
-            "id": fname.rsplit(".", 1)[0], "label": label, "hint": bool(hint), "in": int(in_dim),
+            "id": fname.rsplit(".", 1)[0], "label": label, "hint": bool(hint), "comm": comm, "in": int(in_dim),
             "layers": [{"w": b64(m.weight.detach().numpy()), "b": b64(m.bias.detach().numpy()),
                         "rows": int(m.weight.shape[0]), "cols": int(m.weight.shape[1])} for m in mods],
             "test": {"obs": np.round(obs, 6).tolist(), "logits": np.round(logits, 5).tolist()},
