@@ -27,6 +27,7 @@ MODELS = [  # (archivo, etiqueta, escenario de entrenamiento)
     ("mappo_show_luces_s0.pt", "MAPPO (entrenado en el show de luces)", "show_luces"),
     ("mappo_mapa_show_luces_s0.pt", "MAPPO + mapa (entrenado en el show de luces)", "show_luces"),
     ("mappo_mapa_tiempo_colaborativo_s0.pt", "MAPPO + mapa + recompensa por tiempo (colaborativo)", "colaborativo"),
+    ("mappo_mapa_tiempo10_colaborativo_s0.pt", "MAPPO + mapa + recompensa por tiempo fuerte (colaborativo)", "colaborativo"),
     ("mappo_mapa_com_tiempo_colaborativo_s0.pt", "MAPPO + mapa + comunicación + tiempo (colaborativo)", "colaborativo"),
 ]
 

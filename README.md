@@ -21,6 +21,9 @@ Este repositorio contiene el marco experimental de mi Trabajo Final de la **Lice
 | Visualización interactiva (Pygame) y visor web comparativo | `play.py`, `docs/index.html` | 6 Caso de estudio |
 | Simulador web: cambiar parámetros (mapa, drones, obstáculos, ruido, Kalman) y comparar métodos en el navegador | `docs/simulador.html`, `docs/simulador.js`, `export_policies.py` | 7 Resultados |
 | Variante "+ mapa": la observación agrega la pista global del mapa estático | `swarm/core.py` (`global_hint`), `train.py --mapa`, `train_mappo.py --mapa` | 8.3 Líneas futuras |
+| Segunda etapa: recompensa por tiempo (`--paso`), comunicación entre drones (`--comm`), currículum (`--curriculum`) y escalado a 8 y 16 drones | `train_mappo.py`, `swarm/scenarios.py`, `evaluate_mejoras.py` | 7.16 |
+| Capa física 3D (PyBullet): inercia, empuje limitado, viento y colisiones por contacto | `swarm/fisica3d.py`, `evaluate_3d.py` | 7.16 |
+| Ablación con 3 semillas (mapa, crítico, memoria, Kalman, recompensa, comunicación), gráficos con IC 95% y videos | `ablacion.py`, `figuras_mejoras.py`, `videos.py` | 7.16 |
 | Entorno mínimo original (Anexo 7.13) | `drone_env.py` | Anexo |
 | Tests automáticos | `tests/` | — |
 
@@ -50,13 +53,20 @@ python train_mappo.py --scenario colaborativo --critic local
 python evaluate.py
 python evaluate_seeds.py                    # variabilidad entre semillas de entrenamiento
 
+# Segunda etapa
+python train_mappo.py --mapa --paso -1.0    # enjambre con recompensa por tiempo
+python evaluate_mejoras.py --jobs 4         # variantes, show, 8 y 16 drones → results/mejoras/
+python evaluate_3d.py --jobs 4              # vuelo en física 3D con viento → results/fisica3d/
+python ablacion.py --jobs 4                 # ablación con 3 semillas → results/ablacion/
+python figuras_mejoras.py && python videos.py
+
 # Visualización
 python play.py --scenario show_luces        # ventana interactiva (teclas en pantalla)
 python export_episodes.py                   # graba episodios para docs/index.html
 python export_policies.py                   # redes para docs/simulador.html (se abre directo en el navegador)
 ```
 
-Los modelos entrenados ya están en `models/`, así que `evaluate.py`, `play.py` y el visor web funcionan sin volver a entrenar. Todo usa semillas fijas. Para reentrenar todos los modelos y regenerar todos los resultados de una vez: `./reproducir.sh` (~1 h en 4 núcleos).
+Los modelos entrenados ya están en `models/`, así que `evaluate.py`, `play.py` y el visor web funcionan sin volver a entrenar. Todo usa semillas fijas. Para reentrenar todos los modelos y regenerar todos los resultados de una vez: `./reproducir.sh` (~4 h en 4 núcleos).
 
 ---
 

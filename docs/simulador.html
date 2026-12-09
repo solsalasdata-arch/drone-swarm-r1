@@ -138,7 +138,7 @@ function loadPreset(){
   SEL.forEach(k => $(k).value = c[k]);
   // método DRL sugerido según el escenario
   const multi = c.n_agents > 1;
-  const want = multi ? ["mappo_mapa_tiempo_colaborativo_s0", "mappo_mapa_colaborativo_s0", "mappo_colaborativo_s0"]
+  const want = multi ? ["mappo_mapa_tiempo10_colaborativo_s0", "mappo_mapa_tiempo_colaborativo_s0", "mappo_mapa_colaborativo_s0", "mappo_colaborativo_s0"]
                      : (c.sensor !== "perfecto" ? ["ppo_mapa_ruido_gps_s0", "ppo_ruido_kalman_s0"] : ["ppo_mapa_dinamico_s0", "ppo_dinamico_s0"]);
   const pick = want.find(id => POL.some(p => p.id === id));
   if (pick) $("mA").value = "nn:" + pick;

@@ -190,7 +190,7 @@ def fig_ablacion():
         ax.plot([d.mean()], [y], marker="D", color="#191919", ms=6, zorder=4)
     ax.axvline(0, color="#999999", lw=1)
     ax.set_yticks(range(len(rows)), [r[0] for r in rows][::-1], fontsize=8.5)
-    ax.set_xlabel("Cambio de éxito al quitar el componente → aporte del componente (puntos porcentuales)")
+    ax.set_xlabel("Aporte al éxito, en puntos porcentuales (modelo completo − modelo sin el componente)")
     ax.grid(axis="x", color="#e5e5e5", linewidth=0.8)
     ax.set_title("Puntos: cada semilla de entrenamiento · rombo: media", fontsize=9, loc="left", color="#444444")
     fig.tight_layout()
