@@ -136,9 +136,11 @@ function loadPreset(){
   NUM.forEach(k => $(k).value = c[k]);
   SEL.forEach(k => $(k).value = c[k]);
   // método DRL sugerido según el escenario
-  const multi = c.n_agents > 1, want = multi ? ($("preset").value === "show_luces" ? "mappo_show_luces_s0" : "mappo_colaborativo_s0")
-                                              : (c.sensor !== "perfecto" ? "ppo_ruido_kalman_s0" : "ppo_dinamico_s0");
-  if (POL.some(p => p.id === want)) $("mA").value = "nn:" + want;
+  const multi = c.n_agents > 1, show = $("preset").value === "show_luces";
+  const want = multi ? (show ? ["mappo_mapa_show_luces_s0", "mappo_show_luces_s0"] : ["mappo_mapa_colaborativo_s0", "mappo_colaborativo_s0"])
+                     : (c.sensor !== "perfecto" ? ["ppo_mapa_ruido_gps_s0", "ppo_ruido_kalman_s0"] : ["ppo_mapa_dinamico_s0", "ppo_dinamico_s0"]);
+  const pick = want.find(id => POL.some(p => p.id === id));
+  if (pick) $("mA").value = "nn:" + pick;
   $("mB").value = "astar";
   showValues(); restart();
 }

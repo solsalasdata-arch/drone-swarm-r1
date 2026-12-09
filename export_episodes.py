@@ -52,7 +52,7 @@ def main():
         cfg, pols = policies_for(sc)
         entry = {"size": cfg.size, "n_agents": cfg.n_agents, "max_steps": cfg.max_steps,
                  "sensor": cfg.sensor.mode, "methods": {}}
-        for name in [m for m in ("ppo", "mappo", "mappo_transferido", "ippo", "astar", "astar_fijo") if m in pols]:
+        for name in [m for m in ("ppo", "ppo_mapa", "mappo", "mappo_mapa", "mappo_transferido", "mappo_mapa_transferido", "ippo", "astar", "astar_fijo") if m in pols]:
             entry["methods"][name] = {
                 "label": LABELS[name],
                 "episodes": [record(pols[name], cfg, EVAL_SEED + k) for k in range(args.episodes)],

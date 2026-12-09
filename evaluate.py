@@ -57,6 +57,7 @@ LABELS = {
     "ppo_mapa": "PPO + mapa (DRL)",
     "mappo_mapa": "MAPPO + mapa (DRL, CTDE)",
     "mappo_transferido": "MAPPO entrenado en 'colaborativo'",
+    "mappo_mapa_transferido": "MAPPO + mapa entrenado en 'colaborativo'",
     "astar": "A* reactivo",
     "astar_fijo": "A* plan fijo",
     "aleatorio": "Aleatorio",
@@ -138,6 +139,9 @@ def policies_for(scenario):
             # Modelo entrenado en este mismo escenario + el de 'colaborativo' aplicado sin reentrenar
             extra["mappo"] = MAPPOPolicy(own, deterministic=False)
             extra["mappo_transferido"] = MAPPOPolicy(os.path.join(MODELS_DIR, "mappo_colaborativo_s0.pt"), deterministic=False)
+            tr = os.path.join(MODELS_DIR, "mappo_mapa_colaborativo_s0.pt")
+            if os.path.exists(tr):
+                extra["mappo_mapa_transferido"] = MAPPOPolicy(tr, deterministic=False)
         for algo in ("mappo", "ippo"):
             path = os.path.join(MODELS_DIR, f"{algo}_{MULTI_MODEL[scenario]}.pt")
             if algo not in extra and os.path.exists(path):
@@ -188,7 +192,7 @@ def statistics(df):
 
 COLORS = {  # paleta categórica en orden fijo
     "ppo": "#257de0", "mappo": "#257de0", "astar": "#f47230", "astar_fijo": "#00b894",
-    "aleatorio": "#f2a600", "ippo": "#ee7fac", "mappo_transferido": "#6a4ce2",
+    "aleatorio": "#f2a600", "ippo": "#ee7fac", "mappo_transferido": "#6a4ce2", "mappo_mapa_transferido": "#3a2a8c",
     "ppo_mapa": "#6a4ce2", "mappo_mapa": "#6a4ce2",
 }
 
@@ -278,6 +282,13 @@ def main():
     df = pd.DataFrame(rows)
     out = os.path.join(RESULTS_DIR, "eval")
     os.makedirs(out, exist_ok=True)
+    prev = os.path.join(out, "episodios.csv")
+    if args.scenarios and os.path.exists(prev):
+        # Reevaluar solo algunos escenarios: se conservan los episodios ya medidos del resto
+        old = pd.read_csv(prev)
+        df = pd.concat([old[~old.escenario.isin(names)], df], ignore_index=True)
+        order = {sc: i for i, sc in enumerate(list(SINGLE_MODEL) + list(MULTI_MODEL))}
+        df = df.sort_values("escenario", key=lambda c: c.map(order), kind="stable").reset_index(drop=True)
     df.to_csv(os.path.join(out, "episodios.csv"), index=False)
 
     metrics = ["exito", "fraccion_en_meta", "colisiones", "tiempo_mision", "largo_ruta", "ms_por_decision", "error_posicion"]
