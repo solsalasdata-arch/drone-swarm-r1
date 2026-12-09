@@ -8,7 +8,7 @@ import os
 
 import numpy as np
 
-from evaluate import EVAL_SEED, LABELS, policies_for
+from evaluate import EVAL_SEED, LABELS, RandomPolicy, policies_for
 from swarm.core import GridSwarm
 from swarm.utils import ROOT
 
@@ -17,6 +17,12 @@ SCENES = ["estatico", "dinamico", "ruido_gps", "ruido_kalman", "no_visto_grande"
 
 
 def record(policy, cfg, seed):
+    import torch
+
+    # Misma semilla de muestreo que evaluate.run_episode: el episodio grabado es el mismo que se evaluó
+    torch.manual_seed(seed)
+    if isinstance(policy, RandomPolicy):
+        policy.rng = np.random.default_rng(seed)
     sim = GridSwarm(cfg, seed=seed)
     sim.reset()
     policy.reset()

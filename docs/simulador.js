@@ -117,6 +117,7 @@
     constructor(cfg, seed) {
       this.cfg = cfg; this.n = cfg.n_agents; this.size = cfg.size;
       [this.rng, this.dynRng, this.lidarRng, this.sensorRng] = spawn(seed, 4);
+      this.lidarSeed = Math.floor(this.lidarRng() * 4294967296);
       this.reset();
     }
     idx(x, y) { return x * this.size + y; }
@@ -269,7 +270,12 @@
         for (let ch = 0; ch < N_CHANNELS; ch++) out[ch * w * w + dx * w + dy] = vals[ch];
       }
       const flip = this.cfg.lidar_flip;
-      if (flip > 0) for (let q = 0; q < 3 * w * w; q++) if (this.lidarRng() < flip) out[q] = 1 - out[q];
+      if (flip > 0) {
+        // Ruido propio de cada dron y paso: no depende de cuántas observaciones pida la política,
+        // así dos métodos con la misma semilla ven el mismo ruido aunque un dron llegue antes.
+        const nr = mulberry32(this.lidarSeed ^ Math.imul(this.t + 1, 0x9E3779B1) ^ Math.imul(i + 1, 0x85EBCA77));
+        for (let q = 0; q < 3 * w * w; q++) if (nr() < flip) out[q] = 1 - out[q];
+      }
       return out;
     }
     routeHint(i) {

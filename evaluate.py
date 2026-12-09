@@ -48,7 +48,9 @@ SINGLE_MAPA = {
 }
 MULTI_MAPA = {"colaborativo": "mappo_mapa_colaborativo_s0", "show_luces": "mappo_mapa_show_luces_s0",
               "no_visto_enjambre": "mappo_mapa_colaborativo_s0"}
-DRL_METHODS = ["ppo", "mappo", "ppo_mapa", "mappo_mapa"]
+DRL_METHODS = ["ppo", "mappo", "ppo_mapa", "mappo_mapa", "mappo_mapa_transferido"]
+# Control sin mapa de cada variante con mapa (misma red y mismo entrenamiento, sin la pista)
+SIN_MAPA = {"ppo_mapa": "ppo", "mappo_mapa": "mappo", "mappo_mapa_transferido": "mappo_transferido"}
 
 LABELS = {
     "ppo": "PPO (DRL)",
@@ -165,8 +167,8 @@ def statistics(df):
         for drl_name in [m for m in DRL_METHODS if m in set(g.metodo)]:
             drl = g[g.metodo == drl_name].set_index("episodio")
             bases = ["astar", "astar_fijo"]
-            if drl_name.endswith("_mapa") and drl_name[:-5] in set(g.metodo):
-                bases.append(drl_name[:-5])  # efecto de agregar el mapa: misma red con y sin pista
+            if SIN_MAPA.get(drl_name) in set(g.metodo):
+                bases.append(SIN_MAPA[drl_name])  # efecto de agregar el mapa: misma red con y sin pista
             for base in bases:
                 b = g[g.metodo == base].set_index("episodio")
                 pair = drl.join(b, lsuffix="_drl", rsuffix="_base", how="inner")
@@ -242,13 +244,13 @@ def plot(summary, out_dir):
         for ax, title, group in ((axes[0], "Un dron (PPO)", [f for f in files if f.startswith("ppo")]),
                                  (axes[1], "Enjambre (MAPPO / IPPO, éxito de todo el equipo)",
                                   [f for f in files if not f.startswith("ppo")])):
-            for k, f in enumerate(group[: len(palette)]):
+            for k, f in enumerate(group):
                 d = pd.read_csv(os.path.join(tdir, f))
                 if "timestep" in d:
                     xs, ys = d.timestep, d.exito.rolling(500, min_periods=50).mean()
                 else:
                     xs, ys = d.pasos, d.exito_equipo
-                ax.plot(xs / 1e6, 100 * ys, color=palette[k], linewidth=2, label=f[:-4])
+                ax.plot(xs / 1e6, 100 * ys, color=palette[k % len(palette)], linestyle=("-", "--", ":")[(k // len(palette)) % 3], linewidth=2, label=f[:-4])
             ax.set_title(title, fontsize=11)
             ax.set_xlabel("Pasos de entorno (millones)")
             ax.grid(color="#e5e5e5", linewidth=0.8)
