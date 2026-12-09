@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador interactivo del enjambre de drones</title>
+<meta name="claude:search" content="Simulador interactivo de un enjambre de drones en una grilla. Permite cambiar el tamaño del mapa, la cantidad de drones, los obstáculos fijos y móviles, el ruido del GPS y del LIDAR, el filtro de Kalman, la formación y la semilla, y comparar lado a lado políticas de aprendizaje por refuerzo (PPO, MAPPO, con y sin mapa) contra A* reactivo y A* con plan fijo, con estadísticas de éxito, colisiones y tiempo de misión sobre varios episodios.">
+<style>
+  :root { --bg:#ffffff; --ink:#191919; --ink2:#666666; --grid:#e5e5e5; --static:#3c3c3c; --dyn:#8c8c8c; --panel:#f6f6f6; --accent:#257de0; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#191919; --ink:#efefef; --ink2:#9c9c9c; --grid:#333333; --static:#bdbdbd; --dyn:#7a7a7a; --panel:#232323; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:1180px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.sub { color:var(--ink2); margin:0 0 16px; max-width:820px; }
+  .panel { background:var(--panel); border-radius:8px; padding:12px 14px; margin-bottom:12px; }
+  .row { display:flex; flex-wrap:wrap; gap:10px 18px; align-items:end; }
+  .panel h3 { margin:0 0 8px; font-size:13px; font-weight:600; color:var(--ink2); text-transform:uppercase; letter-spacing:.04em; }
+  label { display:flex; flex-direction:column; font-size:12px; color:var(--ink2); gap:3px; min-width:120px; }
+  label output { color:var(--ink); font-variant-numeric:tabular-nums; font-weight:600; }
+  select, button, input { font:inherit; }
+  select, button, input[type=number] { padding:5px 8px; border-radius:6px; border:1px solid var(--grid); background:var(--bg); color:var(--ink); }
+  input[type=number] { width:90px; }
+  button { cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .views { display:grid; grid-template-columns:repeat(auto-fit, minmax(330px, 1fr)); gap:18px; margin-top:6px; }
+  .view h2 { font-size:15px; margin:0 0 6px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  canvas { width:100%; height:auto; border-radius:6px; background:var(--bg); border:1px solid var(--grid); display:block; }
+  .stats { display:flex; gap:16px; flex-wrap:wrap; font-size:13px; color:var(--ink2); margin-top:6px; }
+  .stats b { color:var(--ink); font-variant-numeric:tabular-nums; }
+  .legend { display:flex; gap:18px; flex-wrap:wrap; font-size:13px; color:var(--ink2); margin-top:14px; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .sw { width:14px; height:14px; display:inline-block; border-radius:3px; }
+  table { border-collapse:collapse; margin-top:10px; font-size:14px; font-variant-numeric:tabular-nums; }
+  th, td { padding:6px 12px; border-bottom:1px solid var(--grid); text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  #err { color:#ec4647; font-size:13px; min-height:1em; }
+  #bench-note { color:var(--ink2); font-size:13px; }
+  footer { margin-top:24px; font-size:13px; color:var(--ink2); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Simulador interactivo del enjambre</h1>
+  <p class="sub">Elegí un escenario, cambiá sus parámetros y mirá cómo lo resuelven dos métodos sobre el mismo mundo: mismo mapa, mismas metas, mismo movimiento de obstáculos y mismo ruido de sensores. Las redes son las entrenadas en el Trabajo Final y corren en tu navegador.</p>
+
+  <div class="panel">
+    <h3>Escenario</h3>
+    <div class="row">
+      <label>Escenario base <select id="preset"></select></label>
+      <label>Tamaño de la grilla <output id="o_size"></output><input id="size" type="range" min="6" max="20"></label>
+      <label>Drones <output id="o_n_agents"></output><input id="n_agents" type="range" min="1" max="8"></label>
+      <label>Obstáculos fijos <output id="o_n_static"></output><input id="n_static" type="range" min="0" max="80"></label>
+      <label>Obstáculos móviles <output id="o_n_dynamic"></output><input id="n_dynamic" type="range" min="0" max="30"></label>
+      <label>Prob. de que se muevan <output id="o_move_prob"></output><input id="move_prob" type="range" min="0" max="1" step="0.05"></label>
+      <label>Prob. de girar <output id="o_turn_prob"></output><input id="turn_prob" type="range" min="0" max="1" step="0.05"></label>
+      <label>Mapa <select id="layout"><option value="aleatorio">Obstáculos al azar</option><option value="muros">Muros con huecos</option></select></label>
+      <label>Metas <select id="formation"><option value="aleatoria">Al azar</option><option value="v">Formación en V</option><option value="cuadrado">Cuadrado</option><option value="linea">Línea</option></select></label>
+      <label>Despegue <select id="start_zone"><option value="aleatoria">Al azar</option><option value="base">Desde una base</option></select></label>
+      <label>Límite de pasos <output id="o_max_steps"></output><input id="max_steps" type="range" min="20" max="200" step="5"></label>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>Sensores</h3>
+    <div class="row">
+      <label>Posición <select id="sensor"><option value="perfecto">Perfecta</option><option value="gps">GPS con ruido</option><option value="kalman">GPS + odometría con filtro de Kalman</option></select></label>
+      <label>Ruido del GPS (σ, celdas) <output id="o_gps_sigma"></output><input id="gps_sigma" type="range" min="0" max="2" step="0.1"></label>
+      <label>Errores del LIDAR <output id="o_lidar_flip"></output><input id="lidar_flip" type="range" min="0" max="0.2" step="0.01"></label>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>Métodos y reproducción</h3>
+    <div class="row">
+      <label>Panel izquierdo <select id="mA"></select></label>
+      <label>Panel derecho <select id="mB"></select></label>
+      <label>Semilla <input id="seed" type="number" min="0" value="1"></label>
+      <button id="newmap">Otro mapa</button>
+      <label>Velocidad <input id="speed" type="range" min="1" max="30" value="6"></label>
+      <button id="play" class="primary">Pausa</button>
+      <button id="stepbtn">Un paso</button>
+      <button id="restart">Reiniciar</button>
+    </div>
+    <div id="err"></div>
+  </div>
+
+  <div class="views">
+    <div class="view"><h2 id="tA"></h2><canvas id="cA" width="600" height="600"></canvas><div class="stats" id="sA"></div></div>
+    <div class="view"><h2 id="tB"></h2><canvas id="cB" width="600" height="600"></canvas><div class="stats" id="sB"></div></div>
+  </div>
+  <div class="legend">
+    <span><i class="sw" style="background:var(--static)"></i>Obstáculo fijo</span>
+    <span><i class="sw" style="background:var(--dyn);transform:rotate(45deg) scale(.8)"></i>Obstáculo móvil</span>
+    <span><i class="sw" style="border:3px solid #257de0"></i>Meta (mismo color que su dron)</span>
+    <span><i class="sw" style="background:#257de0;border-radius:50%"></i>Dron</span>
+    <span><i class="sw" style="border:1px solid #257de0;border-radius:50%"></i>Posición que cree tener (sensores)</span>
+    <span><i class="sw" style="background:#ec4647;border-radius:50%"></i>Choque en este paso</span>
+  </div>
+
+  <div class="panel" style="margin-top:18px">
+    <h3>Comparar en muchos episodios</h3>
+    <div class="row">
+      <label>Episodios <select id="bench_n"><option>20</option><option selected>50</option><option>100</option></select></label>
+      <button id="bench" class="primary">Comparar los dos métodos</button>
+      <span id="bench-note">Usa los parámetros de arriba y las semillas 1 a N, iguales para los dos métodos.</span>
+    </div>
+    <div id="bench-out"></div>
+  </div>
+
+  <footer>Código: <code>docs/simulador.js</code> traduce <code>swarm/core.py</code>, <code>swarm/sensors.py</code> y <code>swarm/astar.py</code> del repositorio drone-swarm-r1; las redes salen de <code>export_policies.py</code>. Los resultados de la tesis se midieron en Python con otro generador aleatorio, así que una semilla no da el mismo mapa aquí que allá.</footer>
+</main>
+<script src="politicas.js"></script>
+<script src="simulador.js"></script>
+<script>
+const COLORS = ["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2","#ec4647"];
+const $ = id => document.getElementById(id);
+const POL = window.POLICIES || [];
+const NUM = ["size","n_agents","n_static","n_dynamic","move_prob","turn_prob","max_steps","gps_sigma","lidar_flip"];
+const SEL = ["layout","formation","start_zone","sensor"];
+const PRESET_LABELS = { estatico:"Estático (1 dron)", dinamico:"Dinámico (1 dron)", ruido_gps:"GPS ruidoso (1 dron)", ruido_kalman:"GPS ruidoso + Kalman (1 dron)",
+  no_visto_grande:"No visto: grande (1 dron)", no_visto_muros:"No visto: muros (1 dron)", no_visto_rapido:"No visto: rápido (1 dron)",
+  colaborativo:"Colaborativo (4 drones)", show_luces:"Show de luces (6 drones)", no_visto_enjambre:"No visto: enjambre (4 drones)" };
+let worlds = {}, agents = {}, playing = true, last = 0;
+
+function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function cfgFromUI(){
+  const o = {};
+  NUM.forEach(k => o[k] = +$(k).value);
+  SEL.forEach(k => o[k] = $(k).value);
+  if (o.sensor === "perfecto") { o.gps_sigma = 0; }
+  return Sim.config($("preset").value, o);
+}
+function loadPreset(){
+  const c = Sim.config($("preset").value);
+  NUM.forEach(k => $(k).value = c[k]);
+  SEL.forEach(k => $(k).value = c[k]);
+  // método DRL sugerido según el escenario
+  const multi = c.n_agents > 1, show = $("preset").value === "show_luces";
+  const want = multi ? (show ? ["mappo_mapa_show_luces_s0", "mappo_show_luces_s0"] : ["mappo_mapa_colaborativo_s0", "mappo_colaborativo_s0"])
+                     : (c.sensor !== "perfecto" ? ["ppo_mapa_ruido_gps_s0", "ppo_ruido_kalman_s0"] : ["ppo_mapa_dinamico_s0", "ppo_dinamico_s0"]);
+  const pick = want.find(id => POL.some(p => p.id === id));
+  if (pick) $("mA").value = "nn:" + pick;
+  $("mB").value = "astar";
+  showValues(); restart();
+}
+function showValues(){ NUM.forEach(k => { const o = $("o_" + k); if (o) o.textContent = $(k).value; }); $("gps_sigma").disabled = $("sensor").value === "perfecto"; }
+function makeAgent(kind, seed){
+  if (kind === "astar") return new Sim.AStarAgent(true);
+  if (kind === "astar_fijo") return new Sim.AStarAgent(false);
+  if (kind === "aleatorio") return new Sim.RandomPolicy(seed);
+  return new Sim.NeuralPolicy(POL.find(p => "nn:" + p.id === kind), seed, true);
+}
+function label(kind){ return $("mA").querySelector(`option[value="${kind}"]`).textContent; }
+function restart(){
+  $("err").textContent = "";
+  const cfg = cfgFromUI(), seed = +$("seed").value;
+  try {
+    for (const side of ["A","B"]) { worlds[side] = new Sim.World(cfg, seed); agents[side] = makeAgent($("m" + side).value, seed); }
+  } catch (e) { $("err").textContent = e.message; worlds = {}; }
+  playing = true; $("play").textContent = "Pausa"; draw();
+}
+function stepAll(){
+  for (const s of ["A","B"]) { const w = worlds[s]; if (w && !w.done) w.step(agents[s].actAll(w)); }
+  draw();
+  if (["A","B"].every(s => !worlds[s] || worlds[s].done)) { playing = false; $("play").textContent = "Reproducir"; }
+}
+function drawOne(canvas, w, statsEl){
+  const g = canvas.getContext("2d"), n = w.size, W = canvas.width, c = W / n;
+  const px = (x,y) => [x*c + c/2, (n-1-y)*c + c/2];
+  g.clearRect(0,0,W,W);
+  g.strokeStyle = css("--grid"); g.lineWidth = 1;
+  for (let i=0;i<=n;i++){ g.beginPath(); g.moveTo(i*c,0); g.lineTo(i*c,W); g.moveTo(0,i*c); g.lineTo(W,i*c); g.stroke(); }
+  g.fillStyle = css("--static");
+  for (let x=0;x<n;x++) for (let y=0;y<n;y++) if (w.static[w.idx(x,y)]) { const [a,b] = px(x,y); g.beginPath(); g.roundRect(a-c/2+2,b-c/2+2,c-4,c-4,4); g.fill(); }
+  g.fillStyle = css("--dyn");
+  for (const [x,y] of w.dyn){ const [a,b] = px(x,y), r = c/2-4; g.beginPath(); g.moveTo(a,b-r); g.lineTo(a+r,b); g.lineTo(a,b+r); g.lineTo(a-r,b); g.closePath(); g.fill(); }
+  w.goals.forEach(([x,y],i) => { const [a,b] = px(x,y); g.strokeStyle = COLORS[i%8]; g.lineWidth = 3; g.beginPath(); g.roundRect(a-c/3,b-c/3,2*c/3,2*c/3,4); g.stroke(); });
+  w.trail = w.trail || w.pos.map(p => [p.slice()]);
+  if (w.trail[0].length !== w.t + 1) w.pos.forEach((p,i) => w.trail[i].push(p.slice()));
+  w.trail.forEach((tr,i) => { g.strokeStyle = COLORS[i%8]; g.lineWidth = 2; g.beginPath(); tr.forEach((p,k) => { const [a,b] = px(...p); k ? g.lineTo(a,b) : g.moveTo(a,b); }); g.stroke(); });
+  w.pos.forEach(([x,y],i) => {
+    const [a,b] = px(x,y);
+    if (w.lastCollided && w.lastCollided[i]) { g.fillStyle = "#ec4647"; g.beginPath(); g.arc(a,b,c/2-2,0,7); g.fill(); }
+    g.fillStyle = COLORS[i%8]; g.beginPath(); g.arc(a,b,c/3-2,0,7); g.fill();
+    g.strokeStyle = css("--bg"); g.lineWidth = 2; g.stroke();
+    if (w.cfg.sensor !== "perfecto"){ const [ea,eb] = px(...w.est[i]); g.strokeStyle = COLORS[i%8]; g.lineWidth = 1.5; g.beginPath(); g.arc(ea,eb,Math.max(4,c/6),0,7); g.stroke(); }
+  });
+  const done = w.reached.filter(Boolean).length, cols = w.collisions.reduce((a,b)=>a+b,0);
+  const state = w.allReached ? "Misión cumplida" : w.timeout ? "Tiempo agotado" : "En curso";
+  statsEl.innerHTML = `<span>Paso <b>${w.t}/${w.cfg.max_steps}</b></span><span>En meta <b>${done}/${w.n}</b></span><span>Colisiones <b>${cols}</b></span><span><b>${state}</b></span>`;
+}
+function draw(){
+  for (const s of ["A","B"]) {
+    $("t" + s).textContent = label($("m" + s).value);
+    if (worlds[s]) drawOne($("c" + s), worlds[s], $("s" + s));
+    else { $("c" + s).getContext("2d").clearRect(0,0,600,600); $("s" + s).innerHTML = ""; }
+  }
+}
+function loop(ts){
+  if (playing && ts - last > 1000 / +$("speed").value){ last = ts; stepAll(); }
+  requestAnimationFrame(loop);
+}
+async function bench(){
+  const n = +$("bench_n").value, cfg = cfgFromUI(), kinds = [$("mA").value, $("mB").value];
+  const res = kinds.map(() => ({ ok:0, col:0, t:0, err:0 }));
+  $("bench").disabled = true;
+  try {
+    for (let ep = 1; ep <= n; ep++) {
+      kinds.forEach((k, j) => {
+        const w = new Sim.World(cfg, ep), a = makeAgent(k, ep);
+        while (!w.done) w.step(a.actAll(w));
+        res[j].ok += w.allReached ? 1 : 0; res[j].col += w.collisions.reduce((x,y)=>x+y,0); res[j].t += w.t; res[j].err += w.errN ? w.errSum / w.errN : 0;
+      });
+      if (ep % 5 === 0) { $("bench-out").textContent = `Corriendo… ${ep}/${n}`; await new Promise(r => setTimeout(r)); }
+    }
+    const rows = kinds.map((k, j) => `<tr><td>${label(k)}</td><td>${(100*res[j].ok/n).toFixed(0)}%</td><td>${(res[j].col/n).toFixed(2)}</td><td>${(res[j].t/n).toFixed(1)}</td>${cfg.sensor !== "perfecto" ? `<td>${(res[j].err/n).toFixed(2)}</td>` : ""}</tr>`).join("");
+    $("bench-out").innerHTML = `<table><thead><tr><th>Método</th><th>Éxito</th><th>Colisiones por episodio</th><th>Tiempo de misión (pasos)</th>${cfg.sensor !== "perfecto" ? "<th>Error de posición (celdas)</th>" : ""}</tr></thead><tbody>${rows}</tbody></table>`;
+  } catch (e) { $("bench-out").textContent = e.message; }
+  $("bench").disabled = false;
+}
+
+// ---- inicio
+const methodOpts = [["astar","A* reactivo (replanifica cada paso)"],["astar_fijo","A* con plan fijo"],["aleatorio","Aleatorio"],
+                    ...POL.map(p => ["nn:" + p.id, p.label])];
+for (const s of ["mA","mB"]) $(s).innerHTML = methodOpts.map(([v,l]) => `<option value="${v}">${l}</option>`).join("");
+$("preset").innerHTML = Object.keys(Sim.PRESETS).map(k => `<option value="${k}">${PRESET_LABELS[k]}</option>`).join("");
+$("preset").value = "colaborativo";
+$("preset").onchange = loadPreset;
+[...NUM, ...SEL].forEach(k => $(k).addEventListener("input", () => { showValues(); restart(); }));
+["mA","mB","seed"].forEach(k => $(k).onchange = restart);
+$("newmap").onclick = () => { $("seed").value = +$("seed").value + 1; restart(); };
+$("restart").onclick = restart;
+$("stepbtn").onclick = () => { playing = false; $("play").textContent = "Reproducir"; stepAll(); };
+$("play").onclick = () => { if (!playing && ["A","B"].every(s => !worlds[s] || worlds[s].done)) restart(); else { playing = !playing; $("play").textContent = playing ? "Pausa" : "Reproducir"; } };
+$("bench").onclick = bench;
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", draw);
+// Verificación: cada red da en el navegador los mismos números que en PyTorch
+POL.forEach(p => { const z = new Sim.NeuralPolicy(p, 0).logits(Float32Array.from(p.test.obs)); const d = Math.max(...p.test.logits.map((v,k) => Math.abs(v - z[k]))); console.log(`${p.id}: diferencia máxima con PyTorch ${d.toExponential(1)}`); });
+loadPreset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

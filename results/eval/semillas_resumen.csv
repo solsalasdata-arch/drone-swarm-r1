@@ -1,0 +1,15 @@
+modelo,escenario,semillas,exito_media,exito_desvio,colisiones_media,colisiones_desvio,tiempo_media,tiempo_desvio
+ppo_dinamico,dinamico,3,0.97,0.02,0.63,0.1709,17.2767,1.5137
+ppo_dinamico,no_visto_grande,3,0.8733,0.0058,6.9,0.5453,36.46,0.5766
+ppo_dinamico,no_visto_muros,3,0.6833,0.0404,2.1867,0.2774,47.57,2.765
+ppo_dinamico,no_visto_rapido,3,0.97,0.01,1.2133,0.1935,19.0033,0.9074
+mappo_colaborativo,colaborativo,3,0.82,0.0346,0.8367,0.2458,38.9133,1.7342
+mappo_colaborativo,show_luces,3,0.5367,0.0751,1.7867,0.4769,50.0667,2.7424
+mappo_colaborativo,no_visto_enjambre,3,0.7033,0.0603,2.1067,0.4623,48.1733,2.4125
+ppo_mapa_dinamico,dinamico,3,0.9967,0.0058,0.3367,0.132,12.0967,0.2801
+ppo_mapa_dinamico,no_visto_grande,3,1.0,0.0,0.42,0.0964,19.2767,0.3917
+ppo_mapa_dinamico,no_visto_muros,3,1.0,0.0,0.17,0.04,16.0133,0.2542
+ppo_mapa_dinamico,no_visto_rapido,3,0.9933,0.0058,0.85,0.1539,15.2133,0.3946
+mappo_mapa_colaborativo,colaborativo,3,0.9467,0.0058,0.8733,0.335,34.6467,1.2505
+mappo_mapa_colaborativo,show_luces,3,0.7967,0.0115,1.3967,0.4002,43.6667,1.8508
+mappo_mapa_colaborativo,no_visto_enjambre,3,0.8067,0.0252,1.4033,0.2309,41.5667,2.1371
