@@ -52,6 +52,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--scenario", default="dinamico")
     ap.add_argument("--mapa", action="store_true", help="agrega la pista global del mapa estático a la observación")
+    ap.add_argument("--sin-memoria", action="store_true", help="apaga el canal de celdas visitadas (ablación)")
     ap.add_argument("--timesteps", type=int, default=1_000_000)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--n-envs", type=int, default=8)
@@ -60,8 +61,10 @@ def main():
 
     set_global_seed(args.seed)
     prefix = "ppo_mapa" if args.mapa else "ppo"
+    if args.sin_memoria:
+        prefix += "_sinmem"
     name = args.name or f"{prefix}_{args.scenario}_s{args.seed}"
-    sc = scenarios.get(args.scenario).with_(global_hint=args.mapa)
+    sc = scenarios.get(args.scenario).with_(global_hint=args.mapa, memory=not args.sin_memoria)
     env = make_vec_env(DroneNavEnv, n_envs=args.n_envs, seed=args.seed, env_kwargs={"scenario": sc})
     model = PPO(
         "MlpPolicy",

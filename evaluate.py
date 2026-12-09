@@ -73,13 +73,14 @@ class SB3Policy:
         self.model = PPO.load(path, device="cpu")
         self.deterministic = deterministic
         self.obs_len = self.model.observation_space.shape[0]
+        self.memory = "_sinmem" not in os.path.basename(path)  # ablación: modelo entrenado sin memoria
 
     def reset(self):
         pass
 
     def act_all(self, sim):
-        hint = self.obs_len > sim.cfg.with_(global_hint=False).obs_dim  # modelo "+ mapa"
-        obs = np.stack([sim.observe(i, hint=hint) for i in range(sim.n)])
+        hint = self.obs_len > sim.cfg.with_(global_hint=False, comm=False).obs_dim  # modelo "+ mapa"
+        obs = np.stack([sim.observe(i, hint=hint, comm=False, memory=self.memory) for i in range(sim.n)])
         a, _ = self.model.predict(obs, deterministic=self.deterministic)
         return np.asarray(a).reshape(sim.n)
 
