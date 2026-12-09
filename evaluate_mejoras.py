@@ -35,8 +35,10 @@ MODELS = {
     "mappo_mapa_tiempo": "mappo_mapa_tiempo_colaborativo_s0",
     "mappo_mapa_com": "mappo_mapa_com_colaborativo_s0",
     "mappo_mapa_com_tiempo": "mappo_mapa_com_tiempo_colaborativo_s0",
+    "mappo_mapa_tiempo05": "mappo_mapa_tiempo05_colaborativo_s0",
+    "mappo_mapa_tiempo10": "mappo_mapa_tiempo10_colaborativo_s0",
     "mappo_mapa_curriculum": "mappo_mapa_curriculum_s0",
-    "mappo_mapa_com_tiempo_curriculum": "mappo_mapa_com_tiempo_curriculum_s0",
+    "mappo_mapa_tiempo_curriculum": "mappo_mapa_tiempo_curriculum_s0",
     "mappo_mapa_com_tiempo_largo": "mappo_mapa_com_tiempo_largo_s0",
 }
 LABELS = {
@@ -45,7 +47,9 @@ LABELS = {
     "mappo_mapa_com": "+ comunicación",
     "mappo_mapa_com_tiempo": "+ comunicación + tiempo",
     "mappo_mapa_curriculum": "+ currículum",
-    "mappo_mapa_com_tiempo_curriculum": "+ com. + tiempo + currículum",
+    "mappo_mapa_tiempo05": "+ recompensa por tiempo (−0,5)",
+    "mappo_mapa_tiempo_curriculum": "+ tiempo + currículum",
+    "mappo_mapa_tiempo10": "+ recompensa por tiempo (−1,0)",
     "mappo_mapa_com_tiempo_largo": "+ com. + tiempo, 3M pasos",
     "astar": "A* reactivo",
     "astar_fijo": "A* plan fijo",

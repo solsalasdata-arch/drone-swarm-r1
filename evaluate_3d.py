@@ -24,8 +24,8 @@ EVAL_SEED = 10_000
 OUT = os.path.join(RESULTS_DIR, "fisica3d")
 METHODS = {
     "dinamico": ["ppo_mapa", "ppo", "astar", "astar_fijo"],
-    "colaborativo": ["mappo_mapa", "mappo_mapa_tiempo", "mappo_mapa_com_tiempo", "astar", "astar_fijo"],
-    "show_luces": ["mappo_mapa", "mappo_mapa_tiempo", "astar", "astar_fijo"],
+    "colaborativo": ["mappo_mapa", "mappo_mapa_tiempo", "mappo_mapa_tiempo10", "mappo_mapa_com_tiempo", "astar", "astar_fijo"],
+    "show_luces": ["mappo_mapa", "mappo_mapa_tiempo", "mappo_mapa_tiempo10", "astar", "astar_fijo"],
 }
 FILES = {
     "ppo_mapa": "ppo_mapa_dinamico_s0.zip",
@@ -33,6 +33,7 @@ FILES = {
     "mappo_mapa": "mappo_mapa_colaborativo_s0.pt",
     "mappo_mapa_com_tiempo": "mappo_mapa_com_tiempo_colaborativo_s0.pt",
     "mappo_mapa_tiempo": "mappo_mapa_tiempo_colaborativo_s0.pt",
+    "mappo_mapa_tiempo10": "mappo_mapa_tiempo10_colaborativo_s0.pt",
 }
 
 
@@ -83,8 +84,9 @@ def main():
     ap.add_argument("--vientos", type=float, nargs="*", default=[0.0, 1.5, 3.0])
     ap.add_argument("--scenarios", nargs="*", default=list(METHODS))
     ap.add_argument("--jobs", type=int, default=1)
+    ap.add_argument("--methods", nargs="*", default=None, help="solo estos métodos (conserva lo ya medido del resto)")
     args = ap.parse_args()
-    jobs = [(sc, m, w, args.episodes) for sc in args.scenarios for m in METHODS[sc]
+    jobs = [(sc, m, w, args.episodes) for sc in args.scenarios for m in METHODS[sc] if not args.methods or m in args.methods
             if m.startswith("astar") or os.path.exists(os.path.join(MODELS_DIR, FILES[m])) for w in args.vientos]
     if args.jobs > 1:
         with ProcessPoolExecutor(args.jobs) as ex:
@@ -93,6 +95,16 @@ def main():
         rows = [r for j in jobs for r in run_job(j)]
     df = pd.DataFrame(rows)
     os.makedirs(OUT, exist_ok=True)
+    prev = os.path.join(OUT, "episodios.csv")
+    if os.path.exists(prev):
+        old = pd.read_csv(prev)
+        done = set(zip(df.escenario, df.metodo, df.viento))
+        keep = [k not in done for k in zip(old.escenario, old.metodo, old.viento)]
+        df = pd.concat([old[keep], df], ignore_index=True)
+        order = {s: i for i, s in enumerate(METHODS)}
+        morder = {m: i for i, m in enumerate(dict.fromkeys(m for ms in METHODS.values() for m in ms))}
+        df["_o"] = [order.get(s, 99) * 1000 + morder.get(m, 99) * 10 + w for s, m, w in zip(df.escenario, df.metodo, df.viento)]
+        df = df.sort_values(["_o", "episodio"]).drop(columns="_o").reset_index(drop=True)
     df.to_csv(os.path.join(OUT, "episodios.csv"), index=False)
     metrics = ["exito", "colisiones", "col_columna", "col_movil", "col_dron", "tiempo_s", "recorrido_m", "energia_Ns"]
     agg = {}

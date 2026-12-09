@@ -38,6 +38,7 @@ ABLATIONS = [
     ("memoria_enjambre", "mappo_mapa_colaborativo_s{s}.pt", "mappo_mapa_sinmem_colaborativo_s{s}.pt", SW),
     ("kalman", "ppo_mapa_ruido_kalman_s{s}.zip", "ppo_mapa_ruido_gps_s{s}.zip", ["ruido"]),
     ("recompensa_tiempo", "mappo_mapa_tiempo_colaborativo_s{s}.pt", "mappo_mapa_colaborativo_s{s}.pt", SW),
+    ("recompensa_tiempo_fuerte", "mappo_mapa_tiempo10_colaborativo_s{s}.pt", "mappo_mapa_colaborativo_s{s}.pt", SW),
     ("comunicacion", "mappo_mapa_com_tiempo_colaborativo_s{s}.pt", "mappo_mapa_tiempo_colaborativo_s{s}.pt", SW),
 ]
 

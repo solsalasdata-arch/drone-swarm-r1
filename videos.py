@@ -3,11 +3,11 @@
     python videos.py            # escribe results/videos/*.mp4 y *.gif
 
 Clips:
-- enjambre_drl_vs_astar: el mismo episodio de 'colaborativo' con MAPPO + mapa + comunicación +
+- enjambre_drl_vs_astar: el mismo episodio de 'colaborativo' con MAPPO + mapa + recompensa por
   tiempo (izquierda) y con A* reactivo (derecha).
-- show_luces_curriculum: el show de luces (6 drones, formación en V, nunca visto) con el modelo
-  entrenado con currículum.
-- escala_16: 16 drones en una grilla de 20×20 con el mismo modelo.
+- show_luces: el show de luces (6 drones, formación en V, nunca visto en el entrenamiento) con
+  el mismo modelo y con A* reactivo.
+- escala_16: 16 drones en una grilla de 20×20 (MAPPO + mapa + comunicación + tiempo, 3M pasos).
 - fisica3d: el episodio de 'colaborativo' volado en la capa física 3D (PyBullet), con viento.
 Necesita ffmpeg para el MP4.
 """
@@ -92,7 +92,7 @@ def grid_clip(name, panels, fps=4):
     print(f"{name}: {n_frames} cuadros")
 
 
-def physics_clip(name, policy, cfg, seed, wind=1.5, width=640, height=400):
+def physics_clip(name, policy, cfg, seed, wind=1.5, width=800, height=500):
     import pybullet as p
 
     from swarm.fisica3d import Physics3DSwarm, PhysicsConfig
@@ -101,9 +101,9 @@ def physics_clip(name, policy, cfg, seed, wind=1.5, width=640, height=400):
     policy.reset()
     env = Physics3DSwarm(cfg, PhysicsConfig(wind_sigma=wind), seed=seed)
     L = env.ph.cell * cfg.size
-    view = p.computeViewMatrix(cameraEyePosition=[L * 0.5, -L * 0.55, L * 0.95], cameraTargetPosition=[L * 0.5, L * 0.45, 0],
+    view = p.computeViewMatrix(cameraEyePosition=[L * 0.5, -L * 0.18, L * 0.62], cameraTargetPosition=[L * 0.5, L * 0.5, 0],
                                cameraUpVector=[0, 0, 1], physicsClientId=env.client)
-    proj = p.computeProjectionMatrixFOV(fov=55, aspect=width / height, nearVal=0.1, farVal=200, physicsClientId=env.client)
+    proj = p.computeProjectionMatrixFOV(fov=62, aspect=width / height, nearVal=0.1, farVal=200, physicsClientId=env.client)
     # Marcas de las metas (visuales, sin colisión)
     for i, g in enumerate(env.sim.goals):
         c = matplotlib.colors.to_rgba(DRONE_COLORS[i % len(DRONE_COLORS)])
@@ -150,17 +150,17 @@ def model(fname):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    seed = 10_003
-    best = "mappo_mapa_com_tiempo_colaborativo_s0.pt"
+    seed = 10_001  # episodios elegidos donde ambos métodos completan la misión (ver results/mejoras/episodios.csv)
+    best = "mappo_mapa_tiempo10_colaborativo_s0.pt"
     cfg = scenarios.get("colaborativo")
     a = record(model(best), cfg, seed)
     b = record(AStarAgent(replan=True), cfg, seed)
-    grid_clip("enjambre_drl_vs_astar", [("MAPPO + mapa + com. + tiempo", *a), ("A* reactivo", *b)])
-    cur = "mappo_mapa_com_tiempo_curriculum_s0.pt"
-    if not os.path.exists(os.path.join(MODELS_DIR, cur)):
-        cur = "mappo_mapa_curriculum_s0.pt"
-    grid_clip("show_luces_curriculum", [("Show de luces (no visto), modelo con currículum", *record(model(cur), scenarios.get("show_luces"), seed))])
-    grid_clip("escala_16", [("16 drones (no visto)", *record(model(cur), scenarios.get("escala_16"), seed))], fps=5)
+    grid_clip("enjambre_drl_vs_astar", [("MAPPO + mapa + tiempo (paso −1,0)", *a), ("A* reactivo", *b)])
+    show = scenarios.get("show_luces")
+    grid_clip("show_luces", [("MAPPO + mapa + tiempo (show no visto)", *record(model(best), show, 10_045)),
+                             ("A* reactivo", *record(AStarAgent(replan=True), show, 10_045))])
+    big = "mappo_mapa_com_tiempo_largo_s0.pt"
+    grid_clip("escala_16", [("16 drones (no visto), MAPPO + mapa + com. + tiempo", *record(model(big), scenarios.get("escala_16"), seed))], fps=5)
     physics_clip("fisica3d", model(best), cfg, seed)
 
 

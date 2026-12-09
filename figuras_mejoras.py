@@ -18,11 +18,13 @@ from swarm.utils import RESULTS_DIR
 
 FIG = os.path.join(RESULTS_DIR, "figures")
 COLORS = {"mappo_mapa": "#257de0", "mappo_mapa_tiempo": "#6a4ce2", "mappo_mapa_com_tiempo": "#ee7fac",
-          "mappo_mapa_com_tiempo_largo": "#3a2a8c", "mappo_mapa_curriculum": "#f2a600", "mappo_mapa_com": "#8fb8ee",
+          "mappo_mapa_com_tiempo_largo": "#8a8a8a", "mappo_mapa_curriculum": "#c7a1f0",
+          "mappo_mapa_tiempo05": "#f2a600", "mappo_mapa_tiempo10": "#3a2a8c", "mappo_mapa_com": "#8fb8ee",
           "mappo_mapa_tiempo_curriculum": "#c7a1f0", "astar": "#f47230", "astar_fijo": "#00b894",
           "ppo_mapa": "#257de0", "ppo": "#8fb8ee"}
-LABELS = {"mappo_mapa": "MAPPO + mapa (etapa 1)", "mappo_mapa_tiempo": "+ recompensa por tiempo",
-          "mappo_mapa_com_tiempo": "+ comunicación + tiempo", "mappo_mapa_com_tiempo_largo": "+ com. + tiempo, 3M pasos",
+LABELS = {"mappo_mapa": "MAPPO + mapa (etapa 1)", "mappo_mapa_tiempo": "+ tiempo (paso −0,3)",
+          "mappo_mapa_tiempo05": "+ tiempo (paso −0,5)", "mappo_mapa_tiempo10": "+ tiempo (paso −1,0)",
+          "mappo_mapa_com_tiempo": "+ comunicación + tiempo (−0,3)", "mappo_mapa_com_tiempo_largo": "+ com. + tiempo, 3M pasos",
           "mappo_mapa_curriculum": "+ currículum", "mappo_mapa_com": "+ comunicación",
           "mappo_mapa_tiempo_curriculum": "+ tiempo + currículum",
           "astar": "A* reactivo", "astar_fijo": "A* plan fijo", "ppo_mapa": "PPO + mapa", "ppo": "PPO"}
@@ -39,7 +41,7 @@ def wilson(k, n, z=1.96):
     den = 1 + z**2 / n
     c = (p + z**2 / (2 * n)) / den
     h = z * np.sqrt(p * (1 - p) / n + z**2 / (4 * n**2)) / den
-    return p, c - h, c + h
+    return p, min(p, c - h), max(p, c + h)
 
 
 def ci(x):
@@ -73,8 +75,8 @@ def bars(ax, groups, methods, df, col, kind, scale=1.0):
 def fig_h2():
     df = pd.read_csv(os.path.join(RESULTS_DIR, "mejoras", "episodios.csv"))
     groups = ["colaborativo", "show_luces", "no_visto_enjambre"]
-    methods = [m for m in ["mappo_mapa", "mappo_mapa_tiempo", "mappo_mapa_com_tiempo", "mappo_mapa_com_tiempo_largo",
-                           "astar", "astar_fijo"] if m in set(df.metodo)]
+    methods = [m for m in ["mappo_mapa", "mappo_mapa_tiempo", "mappo_mapa_tiempo05", "mappo_mapa_tiempo10",
+                           "mappo_mapa_com_tiempo", "astar", "astar_fijo"] if m in set(df.metodo)]
     fig, axes = plt.subplots(3, 1, figsize=(9.5, 8.6), sharex=True)
     bars(axes[0], groups, methods, df, "exito", "exito")
     axes[0].set_ylabel("Éxito (%)")
@@ -95,7 +97,7 @@ def fig_h2():
 def fig_escala():
     df = pd.read_csv(os.path.join(RESULTS_DIR, "mejoras", "episodios.csv"))
     scs = [("colaborativo", 4), ("escala_8", 8), ("escala_16", 16)]
-    methods = [m for m in ["mappo_mapa", "mappo_mapa_tiempo", "mappo_mapa_com_tiempo", "astar", "astar_fijo"] if m in set(df.metodo)]
+    methods = [m for m in ["mappo_mapa", "mappo_mapa_tiempo", "mappo_mapa_tiempo10", "astar", "astar_fijo"] if m in set(df.metodo)]
     fig, axes = plt.subplots(1, 3, figsize=(12, 3.9))
     for m in methods:
         xs, ys = [], {"e": [], "c": [], "t": []}
@@ -141,7 +143,7 @@ def fig_3d():
     for j, sc in enumerate(scs):
         g = df[df.escenario == sc]
         winds = sorted(g.viento.unique())
-        for m in [m for m in COLORS if m in set(g.metodo)]:
+        for m in [m for m in COLORS if m in set(g.metodo) and m != "mappo_mapa_com_tiempo"]:
             d = g[g.metodo == m]
             kw = dict(color=COLORS[m], marker="o", ms=5, lw=2, capsize=3, label=LABELS[m])
             e = np.array([wilson(d[d.viento == w].exito.sum(), (d.viento == w).sum()) for w in winds])
@@ -173,7 +175,8 @@ def fig_ablacion():
     names = {"pista_mapa_1dron": "Pista del mapa (1 dron)", "pista_mapa_enjambre": "Pista del mapa (enjambre)",
              "critico_central": "Crítico centralizado", "memoria_1dron": "Memoria de visitas (1 dron)",
              "memoria_enjambre": "Memoria de visitas (enjambre)", "kalman": "Filtro de Kalman",
-             "comunicacion": "Comunicación (con recompensa por tiempo)", "recompensa_tiempo": "Recompensa por tiempo"}
+             "comunicacion": "Comunicación (con recompensa por tiempo)", "recompensa_tiempo": "Recompensa por tiempo (−0,3)",
+             "recompensa_tiempo_fuerte": "Recompensa por tiempo (−1,0)"}
     rows = []
     for (comp, sc), g in ps.groupby(["componente", "escenario"], sort=False):
         a = g[g.variante == "completo"].set_index("semilla").exito
