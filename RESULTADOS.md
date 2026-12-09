@@ -351,28 +351,28 @@ Los modelos entrenados con 4 drones se aplican tal cual a 8 drones en una grilla
 
 | Escenario, viento | Método | Éxito | Colisiones físicas | Tiempo (s) |
 |---|---|---|---|---|
-| dinamico, 0 | PPO + mapa | 100% | 0,01 | 13,9 |
-| dinamico, 0 | A\* reactivo | 100% | 0,01 | 12,4 |
-| dinamico, 3,0 | PPO + mapa | 100% | 1,03 | 18,7 |
-| dinamico, 3,0 | A\* reactivo | 100% | 0,76 | 16,7 |
-| colaborativo, 0 | MAPPO + mapa + tiempo (−1,0) | 99% | 0,28 | 19,8 |
-| colaborativo, 0 | A\* reactivo | 98% | 0,39 | 20,2 |
-| colaborativo, 0 | A\* plan fijo | 97% | 1,95 | 21,7 |
-| colaborativo, 1,5 | MAPPO + mapa + tiempo (−1,0) | 99% | 0,33 | 20,0 |
-| colaborativo, 1,5 | A\* reactivo | 100% | 0,42 | 19,7 |
-| colaborativo, 3,0 | MAPPO + mapa + tiempo (−1,0) | 97% | 4,81 | 30,1 |
-| colaborativo, 3,0 | A\* reactivo | 100% | 3,64 | 24,5 |
-| show_luces, 0 | MAPPO + mapa + tiempo (−0,3) | 93% | 0,43 | 39,8 |
-| show_luces, 0 | MAPPO + mapa + tiempo (−1,0) | 99% | 1,09 | 25,5 |
-| show_luces, 0 | A\* reactivo | 97% | 1,40 | 22,7 |
-| show_luces, 0 | A\* plan fijo | 100% | 2,82 | 20,7 |
+| dinamico, 0 | PPO + mapa | 100% | 0,29 | 14,3 |
+| dinamico, 0 | A\* reactivo | 100% | 0,35 | 12,7 |
+| dinamico, 3,0 | PPO + mapa | 100% | 1,26 | 18,7 |
+| dinamico, 3,0 | A\* reactivo | 100% | 1,13 | 17,0 |
+| colaborativo, 0 | MAPPO + mapa + tiempo (−1,0) | 99% | 0,67 | 19,9 |
+| colaborativo, 0 | A\* reactivo | 99% | 1,13 | 20,2 |
+| colaborativo, 0 | A\* plan fijo | 97% | 2,77 | 21,7 |
+| colaborativo, 1,5 | MAPPO + mapa + tiempo (−1,0) | 99% | 0,68 | 20,1 |
+| colaborativo, 1,5 | A\* reactivo | 100% | 1,17 | 19,5 |
+| colaborativo, 3,0 | MAPPO + mapa + tiempo (−1,0) | 96% | 5,43 | 30,7 |
+| colaborativo, 3,0 | A\* reactivo | 100% | 4,29 | 25,4 |
+| show_luces, 0 | MAPPO + mapa + tiempo (−0,3) | 93% | 1,07 | 39,8 |
+| show_luces, 0 | MAPPO + mapa + tiempo (−1,0) | 100% | 1,96 | 25,2 |
+| show_luces, 0 | A\* reactivo | 99% | 2,40 | 22,0 |
+| show_luces, 0 | A\* plan fijo | 100% | 3,70 | 20,7 |
 
-Tabla completa en `results/fisica3d/resumen.csv` y pruebas en `results/fisica3d/pruebas.csv`.
+Los obstáculos móviles se mueven sin mirar las órdenes de vuelo de los drones; los choques con ellos los resuelve PyBullet (versión corregida tras la revisión del PR 2, que sube las colisiones con obstáculos móviles de todos los métodos). Tabla completa en `results/fisica3d/resumen.csv` y pruebas en `results/fisica3d/pruebas.csv`.
 
-- **Lo aprendido en la grilla sobrevive a la inercia y al viento moderado.** Sin viento y con σ = 1,5, el enjambre DRL con −1,0 empata con A\* reactivo en tiempo (19,8 contra 20,2 s, p = 0,74) y en éxito, con menos colisiones (0,28 contra 0,39, n.s.). Con −0,3 tiene 69% menos colisiones que A\* reactivo en el show (0,43 contra 1,40, p < 0,001).
-- **Con viento fuerte (σ = 3) el DRL se degrada más que A\*:** más colisiones (4,81 contra 3,64 en colaborativo, p < 0,001) y algo menos de éxito (97% contra 100%). El modelo de la etapa 1, prudente y lento, es el que más sufre (74% de éxito), porque pasa más tiempo expuesto al viento.
-- **En física, el plan fijo funciona mucho mejor que en la grilla** (97% a 100% de éxito, 2 a 3 colisiones por episodio en vez de 48 a 63). En la grilla, un dron con plan fijo bloqueado por otro "choca" en cada paso que insiste; en física, los drones se empujan y siguen. Las colisiones del plan fijo en la grilla exageran su desventaja: en física, el DRL igual tiene entre 56% y 98% menos colisiones que el plan fijo sin viento o con viento moderado, pero no es más rápido (salvo −1,0 en colaborativo, −9%, n.s.).
-- Energía (integral de la fuerza de control): sin viento fuerte, con −1,0 es similar a A\* reactivo (−3% a +18%); el modelo de la etapa 1 gasta el doble porque flota más tiempo.
+- **Lo aprendido en la grilla sobrevive a la inercia y al viento moderado.** Sin viento y con σ = 1,5, el enjambre DRL con −1,0 empata con A\* reactivo en tiempo (19,9 contra 20,2 s, p = 0,78) y en éxito, con 41% menos colisiones (0,67 contra 1,13, p = 0,005). Con −0,3 tiene 55% menos colisiones que A\* reactivo en el show (1,07 contra 2,40, p < 0,001).
+- **Con viento fuerte (σ = 3) el DRL se degrada más que A\*:** más colisiones (5,43 contra 4,29 en colaborativo, p = 0,011) y algo menos de éxito (96% contra 100%). El modelo de la etapa 1, prudente y lento, es el que más sufre (68% de éxito), porque pasa más tiempo expuesto al viento.
+- **En física, el plan fijo funciona mucho mejor que en la grilla** (97% a 100% de éxito, 1 a 4 colisiones por episodio en vez de 48 a 63). En la grilla, un dron con plan fijo bloqueado por otro "choca" en cada paso que insiste; en física, los drones se empujan y siguen. Las colisiones del plan fijo en la grilla exageran su desventaja: en física, el DRL igual tiene entre 42% y 80% menos colisiones que el plan fijo sin viento o con viento moderado (32% para PPO sin mapa con σ = 1,5, n.s.), pero no es más rápido (salvo −1,0 en colaborativo, −8%, n.s.).
+- Energía (integral de la fuerza de control): sin viento fuerte, con −1,0 es similar a A\* reactivo (−2% a +18%); el modelo de la etapa 1 gasta el doble porque flota más tiempo.
 
 ![Física 3D](results/figures/fisica3d.png)
 
@@ -411,7 +411,7 @@ Lo que más aporta: la pista del mapa (sobre todo para generalizar), la memoria 
 
 | Hipótesis | Etapa 1 | Etapa 2 |
 |---|---|---|
-| H1 (colisiones −30%) | Se cumple vs plan fijo y vs A\* reactivo con ruido o en el show | Se mantiene; con 8 y 16 drones, −58% a −77% vs A\* reactivo (modelo de 3M pasos). En física 3D, −56% a −98% vs plan fijo sin viento fuerte |
+| H1 (colisiones −30%) | Se cumple vs plan fijo y vs A\* reactivo con ruido o en el show | Se mantiene; con 8 y 16 drones, −58% a −77% vs A\* reactivo (modelo de 3M pasos). En física 3D, −42% a −80% vs plan fijo sin viento fuerte y −41% vs A\* reactivo en colaborativo |
 | H2 (menor tiempo) | Parcial: solo un dron con mapa | Parcial, más amplia: el enjambre DRL es más rápido que el plan fijo en los 5 escenarios (−29% a −64%) y empata con A\* reactivo en colaborativo, 8 drones y física 3D; no lo supera |
 | H3 (Kalman) | Se cumple | Se confirma con 3 semillas para PPO + mapa |
 | H4 (> 80% no vistos) | 4 de 5 | **5 de 5** (show 89–94%, media 91% en 3 semillas) |

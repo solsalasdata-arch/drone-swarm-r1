@@ -337,12 +337,13 @@ class GridSwarm:
         }
         return rewards, info
 
-    def _move_dynamic(self, collided: np.ndarray) -> None:
+    def _move_dynamic(self, collided: np.ndarray, agents: bool = True) -> None:
         """Mueve los obstáculos dinámicos un paso (con su propio generador aleatorio).
-        Si un obstáculo intenta entrar en la celda de un dron activo, marca la colisión y rebota."""
+        Si un obstáculo intenta entrar en la celda de un dron activo, marca la colisión y rebota.
+        Con agents=False los drones no cuentan como ocupación (la física 3D resuelve los contactos)."""
         cfg = self.cfg
         if len(self.dyn):
-            occ_agents = {tuple(p) for p in self.pos}
+            occ_agents = {tuple(p) for p in self.pos} if agents else set()
             goal_cells = {tuple(g) for g in self.goals}
             # Cantidad fija de muestras por obstáculo y paso: el azar de los obstáculos no depende de los drones
             u = self.dyn_rng.random((len(self.dyn), 4))

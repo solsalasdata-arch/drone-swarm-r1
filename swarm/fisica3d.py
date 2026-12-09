@@ -154,11 +154,9 @@ class Physics3DSwarm:
             cells[i] = np.clip(sim.pos[i] + ACTIONS[actions[i]], 0, s - 1)
         self.targets = np.array([self._center(cc) for cc in cells])
         # 2) Obstáculos móviles: misma lógica aleatoria que la grilla, con interpolación continua
+        #    Las órdenes de vuelo no cuentan como ocupación: los choques los resuelve PyBullet
         sim.prev_dyn = sim.dyn.copy()
-        saved = sim.pos
-        sim.pos = cells
-        sim._move_dynamic(np.zeros(sim.n, bool))
-        sim.pos = saved
+        sim._move_dynamic(np.zeros(sim.n, bool), agents=False)
         # 3) Vuelo
         n_sub = int(round(ph.decision_dt * ph.sim_hz))
         dt = 1.0 / ph.sim_hz

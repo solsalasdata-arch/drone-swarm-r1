@@ -49,7 +49,8 @@ def main():
     if args.sin_memoria:
         algo += "_sinmem"
     if args.paso is not None:
-        algo += "_tiempo"
+        # −0,3 conserva el nombre histórico "_tiempo"; otros valores codifican el costo (−0,5 → _tiempo05, −1,0 → _tiempo10)
+        algo += "_tiempo" if abs(args.paso + 0.3) < 1e-9 else f"_tiempo{int(round(-args.paso * 10)):02d}"
     sc_name = "curriculum" if (args.curriculum or args.curriculum_base) else args.scenario
     if args.curriculum_base:
         sc_name += "_base"

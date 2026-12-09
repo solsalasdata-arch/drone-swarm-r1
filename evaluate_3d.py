@@ -119,8 +119,10 @@ def main():
             for b in ("astar", "astar_fijo"):
                 x = g[g.metodo == a].set_index("episodio")
                 y = g[g.metodo == b].set_index("episodio")
-                pr = x.join(y, lsuffix="_a", rsuffix="_b")
-                row = {"escenario": sc, "viento": w, "metodo": a, "base": b}
+                pr = x.join(y, lsuffix="_a", rsuffix="_b", how="inner")  # solo episodios con pareja
+                if len(pr) < 2:
+                    continue
+                row = {"escenario": sc, "viento": w, "metodo": a, "base": b, "n_pares": len(pr)}
                 for m in ("colisiones", "tiempo_s", "energia_Ns"):
                     u, v = pr[f"{m}_a"], pr[f"{m}_b"]
                     row[f"{m}_metodo"], row[f"{m}_base"] = u.mean(), v.mean()
