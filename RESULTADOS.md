@@ -1,6 +1,6 @@
 # Resultados experimentales (reproducibles)
 
-Todos los números de este documento salen del código de este repositorio. Para regenerarlos desde cero (reentrenar todo y evaluar, ~1 h en 4 núcleos de CPU):
+Todos los números de este documento salen del código de este repositorio. Para regenerarlos desde cero (reentrenar todo y evaluar, entre 1 y 2 h en 4 núcleos de CPU):
 
 ```bash
 ./reproducir.sh
