@@ -404,12 +404,23 @@ function drone(parent,color,dark) {
 function bird(parent){
   const model=new T.Group();parent.add(model);
   mesh(model,sphere,paint.bird,0,0,0,.064,.071,.17);
+  mesh(model,sphere,paint.bird,0,.048,-.13,.044,.045,.047);
+  mesh(model,sphere,paint.wing,0,.039,-.175,.016,.014,.029);
   const wings=[-1,1].map(s=>{
     const hinge=new T.Group();model.add(hinge);
     const wing=box(hinge,paint.wing,s*.129,0,.017,.25,.022,.10);wing.rotation.y=s*.23;
     return hinge;
   });
   return {model,wings};
+}
+const proximityMat=new T.MeshBasicMaterial({color:0xffbf62,transparent:true,opacity:.63,depthWrite:false});
+function proximityRing(parent,scale){
+  const ring=mesh(parent,rim,proximityMat,0,0,0,scale,scale,scale);
+  ring.rotation.x=-Math.PI/2;ring.visible=false;
+  return ring;
+}
+function nearObstacle(cell,frame){
+  return frame.p.some(([x,y],i)=>!frame.r[i]&&Math.abs(x-cell[0])+Math.abs(y-cell[1])<=1);
 }
 
 function batchCity(group) {
@@ -745,11 +756,15 @@ function rebuild(v,scene,frame,colors,environment){
   v.environment=environment;
   const dark=environment==="andean";
   setLighting(v,dark);
-  const {traffic,water,buildings}=dark
+  const {traffic,water,buildings,cables=[]}=dark
     ? andean.andeanCity(v.city,scene,(parent,x,z,i)=>landingPad(parent,x,z,colors[i%colors.length]))
     : cityBlock(v.city,scene,colors,v.level!=="low");
   if(dark)andean.andeanHorizon(v.city,mid);else batchCity(v.city.children[0]);
   v.traffic=traffic;v.buildings=buildings;v.streetModels=streetModels;
+  v.cables=cables.map(({cell,position})=>{
+    const ring=proximityRing(v.airborne,.42);
+    ring.position.set(position[0],.09,position[2]);return {cell,ring};
+  });
   v.usesLampModels=v.level!=="low";
   if(water.length&&v.halfFloat){
     const [x,z]=water.reduce((a,b)=>Math.abs(b[0]-v.avenue)<Math.abs(a[0]-v.avenue)?b:a);
@@ -766,7 +781,11 @@ function rebuild(v,scene,frame,colors,environment){
     mirror.visible=v.level==="high";v.city.add(mirror);v.reflection=mirror;
   }
   v.drones=frame.p.map((_,i)=>drone(v.airborne,colors[i%colors.length],dark));
-  v.birds=frame.d.map(()=>bird(v.airborne));
+  v.birds=frame.d.map(()=>{
+    const visual=bird(v.airborne);
+    if(dark)visual.ring=proximityRing(visual.model,.32),visual.ring.position.y=-.09;
+    return visual;
+  });
   v.sun.position.set(-n*.65,n*.88,n*.10);v.sun.target.position.set(mid,0,mid);
   Object.assign(v.sun.shadow.camera,{left:-n,right:n,top:n,bottom:-n,far:n*4});
   v.sun.shadow.camera.updateProjectionMatrix();
@@ -849,9 +868,11 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     car.rotation.y=progress<1?0:Math.PI;
   }
   updateCamera(v,now,frame.r.map((arrived,i)=>arrived&&(prev.r[i]||u>=1)));
-  v.birds.forEach(({model,wings},i)=>{
+  for(const {cell,ring} of v.cables??[])ring.visible=nearObstacle(cell,frame);
+  v.birds.forEach(({model,wings,ring},i)=>{
     const p=frame.d[i],a=prev.d[i]||p,[x,z]=xz(a,p);
     model.position.set(x,1.7+.14*Math.sin(now/210+i),z);
+    if(ring)ring.visible=nearObstacle(p,frame);
     if(a[0]!==p[0]||a[1]!==p[1])model.rotation.y=Math.atan2(a[0]-p[0],p[1]-a[1]);
     wings.forEach((w,j)=>w.rotation.z=Math.sin(now/92+i)*.7*(j?1:-1));
   });

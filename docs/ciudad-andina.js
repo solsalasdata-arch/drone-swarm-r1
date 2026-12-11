@@ -11,6 +11,14 @@ const surface=(color,emissive=0)=>new T.MeshStandardMaterial({color,emissive,rou
 const walls=[0xf1e5cf,0xca9a60,0xefd0a2,0xefeee4,0xd2a788].map(c=>surface(c));
 const tile=[0xab5137,0xc77744,0x843e35,0xd38a59,0x793b36].map(c=>surface(c));
 const greyRoof=surface(0x717981);
+const towerGlass=[0x314a64,0x38586b,0x3d465b].map(c=>new T.MeshStandardMaterial({color:c,roughness:.22,metalness:.48}));
+const towerConcrete=surface(0x777981);
+const towerDark=surface(0x273243);
+const beacon=surface(0xff473f,0xff211a);beacon.emissiveIntensity=2.8;
+const cableMetal=surface(0x4a4139);
+const cableSheath=surface(0x574337,0x815729);
+const cableSegment=new T.CylinderGeometry(1,1,1,6);
+const aerialObstruction=1.91;
 const stucco=surface(0xf4c996), trim=surface(0x784637), iron=surface(0x272d38);
 const fountain=surface(0x538387), rose=surface(0x9e4738);
 const doors=surface(0x402e2b), glass=surface(0x8c6141,0xa55d21);
@@ -69,7 +77,7 @@ const gable=(()=>{
 
 export function andeanCity(root,scene,pad){
   const n=scene.size, mid=(n-1)/2, batches=new Map(), buildings=[];
-  const occupied=new Set(scene.static.map(([x,y])=>x+":"+y));
+  const occupied=new Set(scene.static.map(([x,y])=>x+":"+y)), cables=[];
   const stamp=new T.Object3D();
   let solids=null;
   function add(geometry,mat,x,y,z,w,h,d,turn=0,tilt=0,occludes=false){
@@ -93,6 +101,23 @@ export function andeanCity(root,scene,pad){
     slab(iron,x,.38,z,.064,.024,.064);
     add(ball,bulb,x,.355,z,.027,.032,.027);
     add(disc,glow,x,.014,z,.73,1,.73);
+  }
+  function cable(x,y,z){
+    const alongX=hash(x,y)>.5;
+    function segment(mat,offset,height,length,radius,tilt=0){
+      add(cableSegment,mat,x+(alongX?offset:0),height,z+(alongX?0:offset),
+        radius,length,radius,alongX?0:-Math.PI/2,tilt);
+    }
+    const sag=t=>aerialObstruction+.29*(2*t)**2;
+    for(const offset of [-.45,.45]){
+      segment(cableMetal,offset,1.13,2.26,.023);
+      segment(stucco,offset,sag(offset),.077,.036);
+    }
+    for(let i=0;i<12;i++){
+      const a=-.45+i*.075,b=a+.075,dy=sag(b)-sag(a);
+      segment(cableSheath,(a+b)/2,(sag(a)+sag(b))/2,Math.hypot(.075,dy)+.005,.013,-Math.atan2(.075,dy));
+    }
+    cables.push({cell:[x,y],position:[x,aerialObstruction,z]});
   }
   function churchRoof(x,z,y,w,d,pitch,shade){
     add(gable,tile[shade],x,y,z,w,pitch,d);
@@ -130,6 +155,36 @@ export function andeanCity(root,scene,pad){
       }
     });
   }
+  function downtown(x,z){
+    add(block,curb,x,.035,z,2.83,.07,2.83);
+    add(block,towerConcrete,x,.24,z,2.37,.37,2.38);
+    for(const side of [-1,1]){
+      const tx=x+side*.63, tz=z+side*.48;
+      const floors=10+Math.floor(hash(tx,tz,85)*21), story=.148;
+      const w=.94+hash(tx,tz,14)*.19, d=.79+hash(tx,tz,22)*.28;
+      const base=.39, h=floors*story, roof=base+h;
+      const glass=towerGlass[Math.floor(hash(tx,tz,8)*towerGlass.length)];
+      slab(glass,tx,base+h/2,tz,w,h,d);
+      slab(towerConcrete,tx,roof+.036,tz,w+.045,.072,d+.045);
+      slab(towerDark,tx+.14,roof+.14,tz-.09,w*.48,.19,d*.44);
+      slab(beacon,tx+.15,roof+.25,tz-.09,.069,.058,.067);
+      for(const sign of [-1,1]){
+        for(const offset of [-.46,0,.46]){
+          slab(towerConcrete,tx+w*offset,base+h/2,tz+sign*d*.506,.021,h,.033);
+          slab(towerConcrete,tx+sign*w*.506,base+h/2,tz+d*offset,.033,h,.021);
+        }
+        for(let floor=0;floor<floors;floor++){
+          const y=base+(floor+.54)*story;
+          for(let column=-1;column<=1;column++){
+            const value=hash(tx+column*.17,tz+floor*.23,sign+18);
+            if(value<.52)slab(windowLight[value<.27?0:1],tx+column*w*.27,y,tz+sign*d*.509,w*.15,.061,.014);
+            const other=hash(tx+floor*.11,tz+column*.19,sign+52);
+            if(other<.52)slab(windowLight[other<.27?0:1],tx+sign*w*.509,y,tz+column*d*.27,.014,.061,d*.17);
+          }
+        }
+      }
+    }
+  }
   slab(road,mid,-.058,mid,116,.11,116);
   for(const side of [-1,1]){
     const edge=mid+side*(n/2+.28);
@@ -145,6 +200,10 @@ export function andeanCity(root,scene,pad){
   for(let x=0;x<n;x++)for(let y=0;y<n;y++){
     const z=n-1-y;
     if(occupied.has(x+":"+y)){
+      if([[1,0],[-1,0],[0,1],[0,-1]].every(([dx,dy])=>!occupied.has((x+dx)+":"+(y+dy)))){
+        cable(x,y,z);
+        continue;
+      }
       solids=[];
       courtyard(x,z,.92,.188,true);
       const bounds=new T.Box3();
@@ -184,7 +243,9 @@ export function andeanCity(root,scene,pad){
     if(z<-.5)z=Math.min(z,-2.58);
     if(z>n-.5)z=Math.max(z,n+1.58);
     if(Math.abs(x-mid)<4.7&&z>n&&z<n+6.3)continue;
-    courtyard(x,z,2.78,.185,Math.hypot(ix,iz)<5);
+    const downtownEdge=Math.max(Math.abs(x-mid),Math.abs(z-mid));
+    if(downtownEdge<n/2+9&&hash(x,z,20)>.20)downtown(x,z);
+    else courtyard(x,z,2.78,.185,Math.hypot(ix,iz)<5);
     for(const side of [-1,1]){
       const edge=side*1.47;
       slab(amber,x+edge,.010,z,.028,.009,2.62);
@@ -234,10 +295,11 @@ export function andeanCity(root,scene,pad){
     root.add(mesh);
   }
   scene.goals.forEach(([x,y],i)=>pad(root,x,n-1-y,i));
-  return {buildings,traffic:[],water:[]};
+  return {buildings,cables,traffic:[],water:[]};
 }
 
 const mountainMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,dithering:true});
+const strataMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,dithering:true,fog:false});
 const ridgeGeometries=[0,1,2].map(layer=>{
   const vertices=[], colors=[], indices=[], segments=224;
   const ridgeColor=new T.Color([0x152941,0x29435e,0x496077][layer]);
@@ -259,6 +321,30 @@ const ridgeGeometries=[0,1,2].map(layer=>{
   geometry.setIndex(indices);
   return geometry;
 });
+const quebradaGeometry=(()=>{
+  const vertices=[], colors=[], indices=[], segments=144, bands=12;
+  const palette=[0x705147,0x834d46,0x995a48,0xba8160,0x89805c,0x677260,0x947858,0xa56851,0x704d51,0xb48466,0x9f745d,0x735c58];
+  const fog=new T.Color(0x52677b);
+  for(let i=0;i<=segments;i++){
+    const a=i/segments*2*Math.PI;
+    const summit=3.4+Math.pow(.55+.26*Math.sin(a*5)+.13*Math.sin(a*11+1)+.09*Math.cos(a*23),1.6)*10;
+    for(let j=0;j<=bands;j++){
+      const t=j/bands, r=46+11*t+1.7*Math.sin(a*9)+.7*Math.cos(a*20+t*4);
+      const fold=Math.sin(a*7+t*2)*.32+Math.cos(a*17-t*3)*.20;
+      vertices.push(Math.cos(a)*r,-.12+summit*t+fold*Math.sin(t*Math.PI),Math.sin(a)*r);
+      const color=new T.Color(palette[Math.min(j,bands-1)]).lerp(fog,.27+.35*(1-t));
+      colors.push(color.r,color.g,color.b);
+      if(i<segments&&j<bands){
+        const k=i*(bands+1)+j,l=k+bands+1;
+        indices.push(k,k+1,l,k+1,l+1,l);
+      }
+    }
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
+  geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));geometry.setIndex(indices);
+  return geometry;
+})();
 const skyGeometry=new T.SphereGeometry(146,48,24);
 const skyMaterial=new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,
@@ -298,4 +384,6 @@ export function andeanHorizon(root,mid){
     const ridge=new T.Mesh(geometry,mountainMaterial);
     ridge.position.set(mid,0,mid);root.add(ridge);
   }
+  const strata=new T.Mesh(quebradaGeometry,strataMaterial);
+  strata.position.set(mid,0,mid);root.add(strata);
 }

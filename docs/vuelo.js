@@ -254,10 +254,12 @@
     const notice=document.getElementById("flight-notice"), quality=document.getElementById("flight-quality");
     const camera=document.getElementById("flight-camera"), loading=document.getElementById("flight-loading");
     const environment=document.getElementById("flight-environment");
-    let environmentRequest;
+    const obstacles=document.getElementById("flight-obstacles");
+    let environmentRequest, displayedEnvironment="urban";
     let failed=false, moduleRequest, pending=false, previousCamera="chase";
     function loadingState(){
       if(loading)loading.hidden=(!pending&&!environmentRequest)||failed||select.value!=="3d";
+      if(obstacles)obstacles.hidden=failed||select.value!=="3d"||displayedEnvironment!=="andean";
     }
     function fallback(message) {
       if(failed)return;
@@ -310,12 +312,14 @@
       request.then(()=>{
         if(environmentRequest!==request)return;
         environmentRequest=null;
+        displayedEnvironment=name;
         refresh();
       },()=>{
         if(environmentRequest!==request)return;
         environmentRequest=null;
+        displayedEnvironment="urban";
         environment.value="urban";
-        notice.textContent="No se pudo cargar Ciudad andina. Mostrando Ciudad urbana.";
+        notice.textContent="No se pudo cargar Metrópolis andina. Mostrando Ciudad urbana.";
         notice.hidden=false;
         refresh();
       });

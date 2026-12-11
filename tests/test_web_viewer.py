@@ -190,12 +190,13 @@ const docs = process.argv[1];
   const code = fs.readFileSync(docs + '/ciudad-andina.js','utf8').replace('"three"', JSON.stringify(three));
   const {andeanCity,andeanHorizon} = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
   const root = new T.Group(), pads = [];
-  const scene = {size: 10, static: [[2,3],[4,6]], goals: [[2,5],[8,6]]};
+  const scene = {size: 10, static: [[2,3],[3,3],[4,6]], goals: [[2,5],[8,6]]};
   const original = JSON.stringify(scene);
-  const {buildings} = andeanCity(root,scene,(_,x,z,i) => pads.push([x,z,i]));
+  const {buildings,cables} = andeanCity(root,scene,(_,x,z,i) => pads.push([x,z,i]));
   assert.equal(JSON.stringify(scene), original);
   assert.deepEqual(pads, [[2,4,0],[8,3,1]]);
-  assert.equal(buildings.length, scene.static.length);
+  assert.equal(buildings.length, 2);
+  assert.deepEqual(cables,[{cell:[4,6],position:[4,1.91,3]}]);
   buildings.forEach(({bounds},i) => {
     const [x,y] = scene.static[i], z = scene.size-1-y;
     assert(bounds.min.x >= x-.5 && bounds.max.x <= x+.5);
@@ -211,7 +212,7 @@ const docs = process.argv[1];
   assert(litBatches.length >= 3);
   const batches = root.children.length;
   andeanHorizon(root,4.5);
-  assert.equal(root.children.length,batches+4);
+  assert.equal(root.children.length,batches+5);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
