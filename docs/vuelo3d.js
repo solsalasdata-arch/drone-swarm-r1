@@ -542,7 +542,26 @@ function probe(v){
 }
 const cameraSetting=()=>document.getElementById("flight-camera")?.value||"chase";
 const eye=new T.Vector3(), aim=new T.Vector3(), center=new T.Vector3();
-function updateCamera(v,now){
+const swarmBounds=new T.Box3(), chaseBack=new T.Vector3(), chaseRight=new T.Vector3(),
+  chaseUp=new T.Vector3(), corner=new T.Vector3();
+function fitChase(eye,aim,bounds,camera){
+  chaseBack.subVectors(eye,aim).normalize();
+  chaseRight.crossVectors(camera.up,chaseBack).normalize();
+  chaseUp.crossVectors(chaseBack,chaseRight);
+  const vertical=Math.tan(T.MathUtils.degToRad(camera.fov/2))*.86;
+  const horizontal=vertical*camera.aspect;
+  let retreat=0;
+  for(const x of [bounds.min.x,bounds.max.x])
+    for(const y of [bounds.min.y,bounds.max.y])
+      for(const z of [bounds.min.z,bounds.max.z]){
+        corner.set(x,y,z).sub(eye);
+        retreat=Math.max(retreat,corner.dot(chaseBack)+Math.max(
+          camera.near,Math.abs(corner.dot(chaseRight))/horizontal,Math.abs(corner.dot(chaseUp))/vertical
+        ));
+      }
+  eye.addScaledVector(chaseBack,retreat);
+}
+function updateCamera(v,now,arrived){
   const mode=cameraSetting(), changed=v.mode!==mode;
   const n=v.size, mid=(n-1)/2, {camera,controls}=v;
   v.mode=mode;controls.enabled=mode==="orbit"||mode==="top";
@@ -562,10 +581,16 @@ function updateCamera(v,now){
     camera.position.copy(eye);
     camera.lookAt(aim.set(eye.x-Math.sin(yaw)*3,eye.y-.47,eye.z-Math.cos(yaw)*3));
   }else if(mode==="chase"){
-    const farthest=Math.max(...v.drones.map(d=>d.model.position.z));
+    swarmBounds.makeEmpty();
+    for(let i=0;i<v.drones.length;i++)if(!arrived[i])swarmBounds.expandByPoint(v.drones[i].model.position);
+    if(swarmBounds.isEmpty())for(const d of v.drones)swarmBounds.expandByPoint(d.model.position);
+    const farthest=swarmBounds.max.z;
+    swarmBounds.getCenter(center);
+    swarmBounds.expandByScalar(.48);
     eye.set(mix(v.avenue,center.x,.60),Math.max(2.7,center.y+1.25),farthest+Math.max(2.6,n*.19));
     if(v.occupied.has(Math.round(eye.x)+":"+Math.round(n-1-eye.z)))eye.y=Math.max(eye.y,4.25);
     aim.copy(center);aim.y-=.55;aim.z-=n*.10;
+    fitChase(eye,aim,swarmBounds,camera);
   }else if(changed){
     controls.target.set(mid,0,mid);
     controls.maxPolarAngle=mode==="top"?Math.PI/2:Math.PI*.48;
@@ -577,6 +602,7 @@ function updateCamera(v,now){
     const alpha=changed||!v.cameraTime||reducedMotion.matches ? 1 :
       Math.max(.06,1-Math.exp(-Math.max(0,now-v.cameraTime)/135));
     camera.position.lerp(eye,alpha);controls.target.lerp(aim,alpha);
+    fitChase(camera.position,controls.target,swarmBounds,camera);
     camera.lookAt(controls.target);
   }
   v.cameraTime=now;
@@ -709,7 +735,7 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     car.position.set(x,0,mix(from,to,1-Math.abs(progress-1)));
     car.rotation.y=progress<1?0:Math.PI;
   }
-  updateCamera(v,now);
+  updateCamera(v,now,frame.r);
   v.birds.forEach(({model,wings},i)=>{
     const p=frame.d[i],a=prev.d[i]||p,[x,z]=xz(a,p);
     model.position.set(x,1.7+.14*Math.sin(now/210+i),z);

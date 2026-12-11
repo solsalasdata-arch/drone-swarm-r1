@@ -85,6 +85,49 @@ assert.equal(options['option[value="medium"]'].textContent, 'Media');
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
 
 
+def test_chase_frames_active_drones_after_damping(node):
+    script = r"""
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {pathToFileURL} = require('node:url');
+const docs = process.argv[1];
+(async () => {
+  const T = await import(pathToFileURL(docs + '/vendor/three.module.min.js'));
+  const source = readFileSync(docs + '/vuelo3d.js', 'utf8');
+  const cameraCode = source.slice(source.indexOf('const cameraSetting'), source.indexOf('function rebuild'));
+  const update = new Function('T', 'cameraLooks', 'document', 'mix', 'reducedMotion',
+    cameraCode + '\nreturn updateCamera;')(T, {chase: {fov: 58, near: .1}},
+      {getElementById: () => ({value: 'chase'})}, (a,b,t) => a+(b-a)*t, {matches: false});
+  const points = [[0, 1.9, 0], [10, 2, 9], [0, 1.9, 10], [10, 2, 0]];
+  const drones = points.map(() => ({
+    model: new T.Object3D(), marker: {}, estimate: {}, estimateLink: {},
+  }));
+  for (const aspect of [1, .65]) {
+    const camera = new T.PerspectiveCamera(58, aspect, .1, 120);
+    const view = {size: 12, camera, controls: {target: new T.Vector3()}, renderer: {},
+      world: {}, drones, avenue: 6, occupied: new Set()};
+    drones.forEach(({model},i) => model.position.set(5+i*.25, 1.9, 5));
+    update(view, 100, [0,0,0,0]);
+    const compactDistance = camera.position.distanceTo(view.controls.target);
+    drones.forEach(({model},i) => model.position.set(...points[i]));
+    update(view, 116, [0,0,0,0]);
+    assert(camera.position.distanceTo(view.controls.target) > compactDistance);
+    camera.updateMatrixWorld();
+    for (const {model} of drones)
+      for (const x of [-.48,.48]) for (const y of [-.48,.48]) for (const z of [-.48,.48]) {
+        const p = new T.Vector3(x,y,z).add(model.position).project(camera);
+        assert(Math.abs(p.x) <= .861 && Math.abs(p.y) <= .861 && Math.abs(p.z) < 1);
+      }
+    update(view, 900, [0,1,1,1]);
+    assert(camera.position.distanceTo(view.controls.target) < compactDistance + 1);
+    update(view, 1000, [1,1,1,1]);
+    assert(camera.position.toArray().every(Number.isFinite));
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
+
+
 def test_overhead_shortcut_restores_previous_camera(node):
     script = """
 const assert = require('node:assert/strict');
