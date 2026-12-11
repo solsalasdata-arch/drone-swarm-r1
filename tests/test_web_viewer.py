@@ -91,11 +91,11 @@ const assert = require('node:assert/strict');
 const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
 const drawCode = source.slice(source.indexOf('function drawFrame('), source.indexOf('function show2D('));
 let landed;
-const drawFrame = new Function('configure','streetModels','updateCamera',
-  drawCode + '\\nreturn drawFrame;')(() => {}, undefined, (_view,_now,flags) => { landed = flags; });
+const drawFrame = new Function('configure','streetModels','updateCamera','environmentSetting',
+  drawCode + '\\nreturn drawFrame;')(() => {}, undefined, (_view,_now,flags) => { landed = flags; }, () => 'urban');
 const blocks = [], goals = [];
 const scene = {static: blocks, goals};
-const view = {blocks, goals, drones: [], birds: [], traffic: [], target: {classList: {toggle() {}}}};
+const view = {blocks, goals, environment: 'urban', drones: [], birds: [], traffic: [], target: {classList: {toggle() {}}}};
 const prev = {r: [0,0,1]}, frame = {r: [0,1,1]};
 drawFrame(view,scene,frame,prev,null,null,.5);
 assert.deepEqual(landed.map(Boolean), [false,false,true]);
@@ -121,11 +121,14 @@ class Scene {
   environmentRotation = {};
   add() {}
 }
-class Sun { shadow = {}; }
+const color = () => ({setHex() {}});
+class Sun { shadow = {}; color = color(); }
+class Ambient { color = color(); groundColor = color(); }
+class Fog { color = color(); }
 class OrbitControls { addEventListener() {} }
 class Stub {}
-const T = {WebGLRenderer: Renderer, Scene, FogExp2: Stub, PerspectiveCamera: Stub,
-  Group: Stub, HemisphereLight: Stub, DirectionalLight: Sun};
+const T = {WebGLRenderer: Renderer, Scene, FogExp2: Fog, PerspectiveCamera: Stub,
+  Group: Stub, HemisphereLight: Ambient, DirectionalLight: Sun};
 const skyTexture = {}, hdr = {};
 const assetsReady = Promise.resolve([hdr]);
 const setupCode = source.slice(source.indexOf('function setup('), source.indexOf('function configure('));
@@ -141,6 +144,71 @@ assetsReady.then(() => {
     subprocess.run(
         [node, "-e", script, os.path.join(ROOT, "docs", "vuelo3d.js"), extension], check=True
     )
+
+
+def test_andean_environment_loads_on_selection_and_preserves_view(node):
+    script = """
+const assert = require('node:assert/strict');
+const environment = {value: 'urban'};
+const elements = {view: {value:'flight'}, top: {}, 'flight-quality': {querySelector: () => ({})},
+  'flight-environment': environment, 'flight-loading': {}, 'flight-notice': {}};
+global.document = {getElementById: id => elements[id], addEventListener() {}};
+global.location = {protocol: 'http:'};
+let updates = 0, requested = [], finish;
+global.window = {Vuelo3D: {
+  available: () => true, supportsPostprocessing: () => true,
+  loadEnvironment(name) { requested.push(name); return new Promise(resolve => { finish = resolve; }); },
+}};
+require(process.argv[1]);
+window.Vuelo.enable3D(() => updates++, () => true);
+elements.view.value = '3d';
+elements['flight-quality'].onchange();
+assert.deepEqual(requested, []);
+environment.value = 'andean';
+environment.onchange();
+assert.deepEqual(requested, ['andean']);
+assert.equal(elements['flight-loading'].hidden, false);
+const before = updates;
+finish();
+queueMicrotask(() => {
+  assert.equal(updates, before + 1);
+  assert.equal(elements.view.value, '3d');
+});
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
+
+
+def test_andean_city_preserves_grid_and_batches_geometry(node):
+    script = """
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {pathToFileURL} = require('node:url');
+const docs = process.argv[1];
+(async () => {
+  const three = pathToFileURL(docs + '/vendor/three.module.min.js').href;
+  const T = await import(three);
+  const code = fs.readFileSync(docs + '/ciudad-andina.js','utf8').replace('"three"', JSON.stringify(three));
+  const {andeanCity,andeanHorizon} = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+  const root = new T.Group(), pads = [];
+  const scene = {size: 10, static: [[2,3],[4,6]], goals: [[2,5],[8,6]]};
+  const original = JSON.stringify(scene);
+  const {buildings} = andeanCity(root,scene,(_,x,z,i) => pads.push([x,z,i]));
+  assert.equal(JSON.stringify(scene), original);
+  assert.deepEqual(pads, [[2,4,0],[8,3,1]]);
+  assert.equal(buildings.length, scene.static.length);
+  buildings.forEach(({bounds},i) => {
+    const [x,y] = scene.static[i], z = scene.size-1-y;
+    assert(bounds.min.x >= x-.5 && bounds.max.x <= x+.5);
+    assert(bounds.min.z >= z-.5 && bounds.max.z <= z+.5);
+  });
+  assert(root.children.every(mesh => mesh.isInstancedMesh));
+  assert(root.children.some(mesh => mesh.count > 100));
+  const batches = root.children.length;
+  andeanHorizon(root,4.5);
+  assert.equal(root.children.length,batches+4);
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
 
 
 def test_chase_frames_active_drones_after_damping(node):
