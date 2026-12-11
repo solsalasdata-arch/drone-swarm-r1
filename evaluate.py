@@ -416,7 +416,7 @@ def main():
     summary["exito_ic95_sup"] = [ci.high for ci in success_ci]
     summary.round(4).to_csv(os.path.join(out, "resumen.csv"), index=False)
     st = statistics(df)
-    st.assign(dinamica=args.dynamics).round(5).to_csv(out / "pruebas_estadisticas.csv", index=False)
+    st.assign(dinamica=args.dynamics).to_csv(out / "pruebas_estadisticas.csv", index=False)
     plot(summary, out / "figures")
     manifest["status"] = "complete"
     write_manifest(out, manifest)

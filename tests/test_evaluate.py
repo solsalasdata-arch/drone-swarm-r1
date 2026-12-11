@@ -48,3 +48,20 @@ def test_pairing_and_holm_for_constant_differences():
         evaluate.statistics(df.iloc[:-1])
     with pytest.raises(pd.errors.MergeError):
         evaluate.statistics(pd.concat([df, df.iloc[:1]]))
+
+
+def test_evaluation_csv_keeps_small_p_values(tmp_path, monkeypatch):
+    out = tmp_path / "run"
+    monkeypatch.setattr("sys.argv", ["evaluate.py", "--episodes", "20", "--scenarios", "dinamico",
+                                     "--allow-partial", "--out-dir", str(out)])
+    monkeypatch.setattr(evaluate, "policy_matrix", lambda sc: {"ppo": None, "astar": None})
+    monkeypatch.setattr(evaluate, "load_policy", lambda method, ck: method)
+    monkeypatch.setattr(evaluate, "plot", lambda summary, out: None)
+    monkeypatch.setattr(evaluate, "run_episode", lambda method, cfg, seed: {
+        "exito": int(method == "ppo"), "fraccion_en_meta": int(method == "ppo"),
+        "colisiones": int(method == "astar"), "tiempo_mision": 10, "tiempo_exitoso": 10,
+        "largo_ruta": 10, "ms_por_decision": 0.1, "error_posicion": 0,
+    })
+    evaluate.main()
+    row = pd.read_csv(out / "pruebas_estadisticas.csv").iloc[0]
+    assert 0 < row.exito_p_mcnemar < row.exito_p_mcnemar_holm < 0.000005
