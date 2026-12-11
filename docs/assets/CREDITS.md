@@ -17,6 +17,7 @@ See [Poly Haven's license terms](https://polyhaven.com/license).
 The quadcopters, birds, rooftop equipment and fallback street props are
 generated in code.
 
-Ciudad andina is an original procedural scene inspired by the architecture
-and landscape of northwestern Argentina. No reference images, maps, or
-third-party models or textures are included in that scene.
+Metrópolis andina is an original procedural scene inspired by Salta's
+architecture and the colored hills of Jujuy, including the Purmamarca
+landscape. It does not reproduce a real map or use third-party models,
+textures, or reference images.
