@@ -31,6 +31,10 @@ def test_indice_y_cuadros():
         pos = np.array([c[1] for c in s["cuadros"]])
         assert pos.shape[1] == len(s["inicios"]) == len(s["metas"]) == len(s["llegada_s"])
         assert pos[..., :2].min() > -1 and pos[..., :2].max() < s["lado_m"] + 1
+        # un evento por choque (como lo cuenta PyBullet) y el último cuadro cubre llegadas y choques
+        assert len(s["choques"]) == s["metricas"]["colisiones"]
+        fin = [x for x in s["llegada_s"] if x is not None] + [e["t"] for e in s["choques"]]
+        assert t[-1] >= max(fin, default=0)
 
 
 @pytest.mark.parametrize("sid,metodo", EVALUADAS.items())

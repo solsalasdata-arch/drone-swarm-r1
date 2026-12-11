@@ -523,9 +523,10 @@ function apply(time, dt, clock) {
   for (const e of S.choques) {
     if (e.t <= time) col++;
     if (e.t > state.lastT && e.t <= time && time - state.lastT < 1) {
-      const g = D.drones[e.dron];
-      const b = new T.Mesh(new T.SphereGeometry(0.5, 20, 14), new T.MeshBasicMaterial({color: 0xff4a3a, transparent: true, opacity: 0.8, depthWrite: false}));
-      b.position.copy(g.position); scene.add(b); D.bursts.push({b, age: 0});
+      for (const d of e.drones) {
+        const b = new T.Mesh(new T.SphereGeometry(0.5, 20, 14), new T.MeshBasicMaterial({color: 0xff4a3a, transparent: true, opacity: 0.8, depthWrite: false}));
+        b.position.copy(D.drones[d].position); scene.add(b); D.bursts.push({b, age: 0});
+      }
       if (!REC) { flash.classList.add('on'); setTimeout(() => flash.classList.remove('on'), 60); }
     }
   }

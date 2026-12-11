@@ -44,19 +44,36 @@ SCENES = [
 
 
 class RecordingSwarm(Physics3DSwarm):
-    """Igual que Physics3DSwarm, pero anota cada choque con su tiempo para que el visor lo marque."""
+    """Igual que Physics3DSwarm, pero anota cada choque (un evento por par de cuerpos, como lo cuenta
+    PyBullet) con su tiempo y los drones que participan, para que el visor lo marque."""
 
     def __init__(self, *a, **kw):
         self.events = []
         super().__init__(*a, **kw)
 
     def _count_contacts(self):
-        before = dict(self.collisions), self.collisions_per_drone.copy()
-        super()._count_contacts()
-        for kind in self.collisions:
-            if self.collisions[kind] > before[0][kind]:
-                for i in np.flatnonzero(self.collisions_per_drone > before[1]):
-                    self.events.append({"t": round(self.t_sim, 2), "dron": int(i), "tipo": kind})
+        # Misma lógica que Physics3DSwarm._count_contacts, más el registro del evento
+        p, c = self.p, self.client
+        for i, b in enumerate(self.drones):
+            for cp in p.getContactPoints(bodyA=b, physicsClientId=c):
+                other = cp[2]
+                if other == self.ground:
+                    continue
+                if self.kind.get(other) == "dron" and b > other:
+                    continue
+                key = (min(b, other), max(b, other))
+                last = self._last_touch.get(key, -np.inf)
+                self._last_touch[key] = self.t_sim
+                if self.t_sim - last > self.ph.contact_gap:
+                    kind = self.kind.get(other, "columna")
+                    self.collisions[kind] += 1
+                    self.collisions_per_drone[i] += 1
+                    drones = [i]
+                    if kind == "dron":
+                        j = self.drones.index(other)
+                        self.collisions_per_drone[j] += 1
+                        drones.append(j)
+                    self.events.append({"t": round(self.t_sim, 2), "drones": drones, "tipo": kind})
 
 
 def make_policy(kind, fname):
@@ -85,6 +102,8 @@ def export_scene(sid, title, sc, pol, seed, wind, theme, desc):
     while not env.done:
         env.step(policy.act_all(env.sim))
     frames += [[round(t, 2), r2(pos), r2(mov)] for t, pos, mov in env.trace]
+    if env.t_sim - frames[-1][0] > 1e-3:  # estado final real (la traza se guarda cada 0,1 s)
+        frames.append([round(env.t_sim, 2), r2(env.positions()), r2([p.getBasePositionAndOrientation(m, physicsClientId=c)[0] for m in env.movers])])
     m = env.metrics()
     reach = [None if np.isnan(t) else round(float(t), 2) for t in env.reach_time]
     goals = [r2(env._center(g)) for g in env.sim.goals]
