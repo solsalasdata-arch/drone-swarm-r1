@@ -28,6 +28,9 @@ OBS_SCALE = 10.0  # escala fija para el vector a la meta (independiente del tama
 N_CHANNELS = 5
 VISIT_CAP = 4.0
 N_HINT = 4  # largo de la pista global (una entrada por dirección de movimiento)
+LEGACY_DYNAMICS = "reactiva-v1"
+EXOGENOUS_DYNAMICS = "exogena-v2"
+DYNAMICS = (LEGACY_DYNAMICS, EXOGENOUS_DYNAMICS)
 
 
 @dataclass
@@ -60,6 +63,11 @@ class ScenarioConfig:
     min_goal_frac: float = 0.7  # distancia mínima inicio-meta, como fracción del tamaño de la grilla
     sensor: SensorConfig = field(default_factory=SensorConfig)
     reward: RewardConfig = field(default_factory=RewardConfig)
+    dynamics: str = LEGACY_DYNAMICS
+
+    def __post_init__(self):
+        if self.dynamics not in DYNAMICS:
+            raise ValueError(f"Dinámica desconocida: {self.dynamics}")
 
     def with_(self, **kw) -> "ScenarioConfig":
         return replace(self, **kw)
@@ -222,6 +230,8 @@ class GridSwarm:
         self.dyn = cells[self.rng.choice(len(cells), size=k, replace=False)].astype(np.int64) if k else np.zeros((0, 2), np.int64)
         self.dyn_heading = self.rng.integers(1, N_ACTIONS, size=len(self.dyn))
         self.prev_dyn = self.dyn.copy()
+        if cfg.dynamics == EXOGENOUS_DYNAMICS:
+            self.lidar_episode_seed = int(self.lidar_rng.integers(2**63))
 
         self.sensors = []
         for _ in range(self.n):
@@ -239,6 +249,39 @@ class GridSwarm:
         if len(cells):
             m[cells[:, 0], cells[:, 1]] = True
         return m
+
+    def _move_obstacles(self, collided):
+        cfg = self.cfg
+        self.prev_dyn = self.dyn.copy()
+        if not len(self.dyn):
+            return
+        exogenous = cfg.dynamics == EXOGENOUS_DYNAMICS
+        occ_agents = set() if exogenous else {tuple(p) for p in self.pos}
+        goal_cells = {tuple(g) for g in self.goals}
+        u = self.dyn_rng.random((len(self.dyn), 4))
+        for k in range(len(self.dyn)):
+            if u[k, 0] < cfg.turn_prob:
+                self.dyn_heading[k] = 1 + int(u[k, 1] * (N_ACTIONS - 1))
+            if u[k, 2] >= cfg.move_prob:
+                continue
+            bounce = 1 + int(u[k, 3] * (N_ACTIONS - 1))
+            p = self.dyn[k] + ACTIONS[self.dyn_heading[k]]
+            if not self._in_bounds(p) or self.static[p[0], p[1]] or tuple(p) in goal_cells:
+                self.dyn_heading[k] = bounce
+                continue
+            if any(np.array_equal(p, d) for d in self.dyn):
+                continue
+            if tuple(p) in occ_agents:
+                for i in range(self.n):
+                    if not self.reached[i] and np.array_equal(self.pos[i], p):
+                        collided[i] = True
+                self.dyn_heading[k] = bounce
+                continue
+            self.dyn[k] = p
+        if exogenous:
+            # El obstáculo conserva su trayectoria aunque termine el paso sobre un dron.
+            occupied = self.dyn_mask()
+            collided |= ~self.reached & occupied[self.pos[:, 0], self.pos[:, 1]]
 
     def step(self, actions) -> tuple[np.ndarray, dict]:
         cfg, rc = self.cfg, self.cfg.reward
@@ -258,7 +301,9 @@ class GridSwarm:
             p = self.pos[i] + ACTIONS[actions[i]]
             if not self._in_bounds(p):
                 wall[i] = True
-            elif self.static[p[0], p[1]] or dyn[p[0], p[1]]:
+            elif self.static[p[0], p[1]] or (
+                dyn[p[0], p[1]] and (cfg.dynamics == LEGACY_DYNAMICS or actions[i] != 0)
+            ):
                 collided[i] = True
             else:
                 target[i] = p
@@ -284,32 +329,7 @@ class GridSwarm:
         self.pos = target
 
         # 3) Obstáculos dinámicos
-        self.prev_dyn = self.dyn.copy()
-        if len(self.dyn):
-            occ_agents = {tuple(p) for p in self.pos}
-            goal_cells = {tuple(g) for g in self.goals}
-            # Cantidad fija de muestras por obstáculo y paso: el azar de los obstáculos no depende de los drones
-            u = self.dyn_rng.random((len(self.dyn), 4))
-            for k in range(len(self.dyn)):
-                if u[k, 0] < cfg.turn_prob:
-                    self.dyn_heading[k] = 1 + int(u[k, 1] * (N_ACTIONS - 1))
-                if u[k, 2] >= cfg.move_prob:
-                    continue
-                bounce = 1 + int(u[k, 3] * (N_ACTIONS - 1))
-                p = self.dyn[k] + ACTIONS[self.dyn_heading[k]]
-                if not self._in_bounds(p) or self.static[p[0], p[1]] or tuple(p) in goal_cells:
-                    self.dyn_heading[k] = bounce
-                    continue
-                if any(np.array_equal(p, d) for d in self.dyn):
-                    continue
-                if tuple(p) in occ_agents:
-                    # El obstáculo impacta a un dron activo: colisión, el obstáculo rebota
-                    for i in range(self.n):
-                        if not self.reached[i] and np.array_equal(self.pos[i], p):
-                            collided[i] = True
-                    self.dyn_heading[k] = bounce
-                    continue
-                self.dyn[k] = p
+        self._move_obstacles(collided)
 
         # 4) Recompensas, métricas y sensores
         newly = np.zeros(self.n, dtype=bool)
@@ -372,7 +392,9 @@ class GridSwarm:
         out = padded[:, x0 : x0 + w, y0 : y0 + w].copy()
         flip = self.cfg.sensor.lidar_flip_prob
         if flip > 0:
-            out[:3] = noisy_lidar(out[:3], flip, self.lidar_rng)
+            rng = (np.random.default_rng([self.lidar_episode_seed, self.t, i])
+                   if self.cfg.dynamics == EXOGENOUS_DYNAMICS else self.lidar_rng)
+            out[:3] = noisy_lidar(out[:3], flip, rng)
         return out
 
     def route_hint(self, i: int) -> np.ndarray:

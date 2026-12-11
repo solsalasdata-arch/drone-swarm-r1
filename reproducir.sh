@@ -53,7 +53,9 @@ run_batch \
   "mappo_mapa_colaborativo_s1|python train_mappo.py --mapa --scenario colaborativo --seed 1" \
   "ppo_mapa_ruido_kalman_s0|python train.py --mapa --scenario ruido_kalman"
 run_batch \
-  "mappo_mapa_colaborativo_s2|python train_mappo.py --mapa --scenario colaborativo --seed 2"
+  "mappo_mapa_colaborativo_s2|python train_mappo.py --mapa --scenario colaborativo --seed 2" \
+  "ippo_colaborativo_s1|python train_mappo.py --scenario colaborativo --critic local --seed 1" \
+  "ippo_colaborativo_s2|python train_mappo.py --scenario colaborativo --critic local --seed 2"
 
 python evaluate.py
 python evaluate_seeds.py
