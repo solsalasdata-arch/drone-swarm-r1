@@ -7,10 +7,10 @@ const hash=(x,z,s=0)=>{
 const box=new T.BoxGeometry();
 const ball=new T.IcosahedronGeometry(1,1);
 const pole=new T.CylinderGeometry(.65,1,1,8);
-const basic=color=>new T.MeshBasicMaterial({color});
 const surface=(color,emissive=0)=>new T.MeshStandardMaterial({color,emissive,roughness:.83});
-const walls=[0xf1dcb5,0xcb9a65,0xedc999,0xc9bb9b,0xb97254].map(c=>surface(c));
-const tile=[0xa94c32,0xb56343,0x884237,0xc47b56,0x793b36].map(c=>surface(c));
+const walls=[0xf1e5cf,0xca9a60,0xefd0a2,0xefeee4,0xd2a788].map(c=>surface(c));
+const tile=[0xab5137,0xc77744,0x843e35,0xd38a59,0x793b36].map(c=>surface(c));
+const greyRoof=surface(0x717981);
 const stucco=surface(0xf4c996), trim=surface(0x784637), iron=surface(0x272d38);
 const fountain=surface(0x538387), rose=surface(0x9e4738);
 const doors=surface(0x402e2b), glass=surface(0x8c6141,0xa55d21);
@@ -18,6 +18,10 @@ const lawn=surface(0x2f463b), stone=surface(0x8c8177), road=surface(0x343e4b);
 const curb=surface(0x68645e), avenue=surface(0x46505b);
 const stripe=surface(0xb79862,0x493517), treeColors=[0x304d3f,0x42614c,0x617155].map(c=>surface(c));
 const bulb=surface(0xffcd83,0xffad46);bulb.emissiveIntensity=2.3;
+const windowLight=[0xffa849,0xffdf9a,0x4c352e].map((c,i)=>{
+  const mat=surface(c,i===2?0:c);mat.emissiveIntensity=i===2?0:1.2;return mat;
+});
+const amber=surface(0x8d5836,0xff9944);amber.emissiveIntensity=.62;
 const glow=new T.ShaderMaterial({
   transparent:true,depthWrite:false,blending:T.AdditiveBlending,
   vertexShader:`
@@ -26,7 +30,7 @@ const glow=new T.ShaderMaterial({
   `,
   fragmentShader:`
     varying vec2 p;
-    void main(){float a=max(0.,1.-dot(p,p));gl_FragColor=vec4(1.,.55,.17,.35*a*a);}
+    void main(){float a=max(0.,1.-dot(p,p));gl_FragColor=vec4(1.,.51,.14,.47*a*a);}
   `
 });
 const disc=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
@@ -40,6 +44,23 @@ function chamfer(){
   return new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false}).rotateX(-Math.PI/2).translate(0,-.5,0);
 }
 const block=chamfer();
+const perimeter=[
+  [-.30,-.5],[0,-.5],[.30,-.5],[.5,-.30],[.5,0],[.5,.30],[.30,.5],[0,.5],
+  [-.30,.5],[-.5,.30],[-.5,0],[-.5,-.30],
+];
+const parcels=perimeter.map(([ax,az],i)=>{
+  const [bx,bz]=perimeter[(i+1)%perimeter.length], s=new T.Shape();
+  const points=[[ax,az],[bx,bz],[bx*.56,bz*.56],[ax*.56,az*.56]];
+  points.forEach(([x,z],j)=>j?s.lineTo(x,-z):s.moveTo(x,-z));
+  s.closePath();
+  const mass=new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false}).rotateX(-Math.PI/2).translate(0,-.5,0);
+  const roofPoints=points.map(([x,z])=>new T.Vector3(x,0,z));
+  for(let j=0;j<2;j++)roofPoints.push(roofPoints[j].clone().lerp(roofPoints[3-j],.47).setY(1));
+  const pitched=new T.BufferGeometry().setFromPoints(roofPoints);
+  pitched.setIndex([0,4,5,0,5,1,4,3,2,4,2,5,0,3,4,1,5,2]);pitched.computeVertexNormals();
+  const dx=bx-ax,dz=bz-az;
+  return {mass,pitched,ax,az,dx,dz,turn:-Math.atan2(dz,dx)};
+});
 const gable=(()=>{
   const s=new T.Shape();
   s.moveTo(-.5,0);s.lineTo(.5,0);s.lineTo(0,1);s.closePath();
@@ -73,49 +94,59 @@ export function andeanCity(root,scene,pad){
     add(ball,bulb,x,.355,z,.027,.032,.027);
     add(disc,glow,x,.014,z,.73,1,.73);
   }
-  function roof(x,z,y,w,d,pitch,shade,turn=0,lod=false){
-    add(gable,tile[shade],x,y,z,w,pitch,d,turn,0,true);
-    if(lod)return;
+  function churchRoof(x,z,y,w,d,pitch,shade){
+    add(gable,tile[shade],x,y,z,w,pitch,d);
     const angle=Math.atan2(pitch,w/2);
     for(const s of [-1,1])for(let i=0;i<5;i++){
       const offset=s*w*(i+.5)/10;
-      slab(tile[(shade+i%2)%tile.length],x+Math.cos(turn)*offset,y+pitch*(1-Math.abs(offset)*2/w)+.008,
-        z-Math.sin(turn)*offset,Math.hypot(w/10,pitch/5)*.99,.015,d+.014,turn,-s*angle);
+      slab(tile[(shade+i%2)%tile.length],x+offset,y+pitch*(1-Math.abs(offset)*2/w)+.008,
+        z,Math.hypot(w/10,pitch/5)*.99,.015,d+.014,0,-s*angle);
     }
   }
-  function casa(x,z,seed,lod=false){
-    const h=.48+seed*.44, shade=Math.floor(seed*tile.length);
-    add(block,stone,x,.045,z,.98,.09,.98);
-    add(block,walls[shade],x,.12,z,.91,.13,.91);
-    for(const side of [-1,1]){
-      add(block,walls[(shade+(side>0?1:0))%walls.length],x+side*.292,h/2+.08,z,.32,h,.91,0,0,true);
-      roof(x+side*.292,z,h+.08,.342,.925,.112,shade,0,lod);
-      slab(walls[shade],x,h*.42+.08,z+side*.332,.36,h*.84,.22,0,0,true);
-      roof(x,z+side*.332,h*.84+.08,.235,.38,.075,(shade+1)%tile.length,Math.PI/2,lod);
-    }
-    if(lod)return;
-    slab(lawn,x,.199,z,.31,.02,.39);
-    slab(stone,x,.212,z,.045,.008,.41);
-    add(ball,treeColors[1],x,.27,z,.065,.084,.065);
-    for(const s of [-1,1])for(const dx of [-.29,0,.29]){
-      slab(stucco,x+dx,.30,z+s*.457,.119,.236,.025);
-      slab(dx===0?doors:glass,x+dx,.30,z+s*.473,.075,.176,.011);
-      if(dx){
-        slab(iron,x+dx,.469,z+s*.474,.148,.025,.093);
-        slab(glass,x+dx,.535,z+s*.471,.062,.092,.019);
-        for(let i=-1;i<=1;i++)slab(iron,x+dx+i*.041,.506,z+s*.509,.008,.070,.012);
+  function courtyard(x,z,width,roomHeight,detailed){
+    add(block,curb,x,.025,z,width+.045,.05,width+.045);
+    add(block,lawn,x,.053,z,width*.61,.017,width*.61);
+    slab(stone,x,.065,z,width*.045,.008,width*.52);
+    if(detailed||hash(x,z)>.63)tree(x+width*.105,z-width*.08,width*.56);
+    parcels.forEach(({mass,pitched,ax,az,dx,dz,turn},i)=>{
+      const floors=2+Math.floor(hash(x,z,i+3)*5), h=floors*roomHeight, top=h+.05;
+      const facade=walls[Math.floor(hash(x,z,i+17)*walls.length)];
+      const style=hash(x,z,i+55), roofMat=style<.22?greyRoof:tile[Math.floor(style*tile.length)];
+      add(mass,facade,x,h*.5+.05,z,width,h,width,0,0,true);
+      if(roofMat===greyRoof)add(mass,greyRoof,x,top+.012,z,width,.025,width,0,0,true);
+      else add(pitched,roofMat,x,top,z,width,roomHeight*.57,width,0,0,true);
+      const nx=dz/Math.hypot(dx,dz), nz=-dx/Math.hypot(dx,dz);
+      const bays=width>2?2:1;
+      for(let floor=0;floor<floors;floor++)for(let bay=0;bay<bays;bay++){
+        const t=(bay+1)/(bays+1), y=.05+(floor+.53)*roomHeight;
+        const px=x+(ax+dx*t)*width, pz=z+(az+dz*t)*width;
+        const light=hash(x+bay*.17,z+floor*.19,i);
+        if(!detailed&&light>.70)continue;
+        slab(windowLight[light<.29?0:light<.54?1:2],px+nx*.007,y,pz+nz*.007,roomHeight*.37,roomHeight*.51,.016,turn);
+        if(detailed&&floor===1&&i%3===0){
+          slab(stucco,px+nx*.015,y-roomHeight*.37,pz+nz*.015,roomHeight*.67,.018,.047,turn);
+          slab(iron,px+nx*.035,y-roomHeight*.22,pz+nz*.035,roomHeight*.66,.035,.008,turn);
+        }
       }
-      slab(stucco,x+s*.457,.355,z+dx,.025,.19,.11);
-      slab(glass,x+s*.474,.355,z+dx,.011,.142,.07);
-    }
-    slab(stucco,x-.29,h+.205,z-.2,.064,.15,.064);
+    });
   }
   slab(road,mid,-.058,mid,116,.11,116);
+  for(const side of [-1,1]){
+    const edge=mid+side*(n/2+.28);
+    slab(avenue,edge,.001,mid,.56,.006,n+.56);
+    slab(avenue,mid,.002,edge,n+.56,.006,.56);
+    slab(amber,edge+side*.32,.010,mid,.023,.009,n+1.11);
+    slab(amber,mid,.010,edge+side*.32,n+1.11,.009,.023);
+    for(let t=0;t<n;t++){
+      if(t%2===0){lamp(edge,t);lamp(t,edge);}
+      else {tree(edge+side*.37,t,.74);tree(t,edge+side*.37,.74);}
+    }
+  }
   for(let x=0;x<n;x++)for(let y=0;y<n;y++){
     const z=n-1-y;
     if(occupied.has(x+":"+y)){
       solids=[];
-      casa(x,z,hash(x,z));
+      courtyard(x,z,.92,.188,true);
       const bounds=new T.Box3();
       for(const mesh of solids){
         if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
@@ -123,12 +154,19 @@ export function andeanCity(root,scene,pad){
       }
       buildings.push({meshes:solids,bounds});solids=null;
     }else{
-      if((x+1)%4===0||x===Math.floor(n/2)){
+      const ns=(x+1)%4===0||x===Math.floor(n/2), ew=y%4===1;
+      if(ns){
         slab(avenue,x,.001,z,.83,.005,1.005);
         for(const side of [-1,1])slab(curb,x+side*.451,.013,z,.087,.026,1.004);
         slab(stripe,x,.008,z,.017,.008,.36);
-        if(y%2===0)lamp(x-.43,z+.28);
       }
+      if(ew){
+        slab(avenue,x,.004,z,1.004,.006,.83);
+        slab(stripe,x,.008,z,.36,.008,.018);
+      }
+      if(ns||ew)lamp(x-.36,z+.32);
+      for(const [dx,dz,w,d] of [[-1,0,.17,1],[1,0,.17,1],[0,-1,1,.17],[0,1,1,.17]])
+        if(occupied.has((x+dx)+":"+(y-dz)))slab(curb,x+dx*.391,.019,z+dz*.391,w,.038,d);
       if(y%3===0){
         slab(stone,x+.39,.02,z+.15,.155,.041,.415);
         if(y%2===0)tree(x+.39,z+.19,.72);
@@ -137,21 +175,26 @@ export function andeanCity(root,scene,pad){
       if(x%3===1&&y%3===1)lamp(x-.41,z-.32);
     }
   }
-  for(let x=-25;x<=n+25;x+=1.6)for(let z=-31;z<=n+19;z+=1.6){
-    if(x> -1.1&&x<n+.45&&z> -1.1&&z<n+.45)continue;
-    if(Math.abs(x-mid)<3.2&&z>n&&z<n+6)continue;
-    const distance=Math.max(Math.abs(x-mid),Math.abs(z-mid));
-    const seed=hash(x,z);
-    add(block,curb,x,.004,z,1.30,.015,1.30);
-    if(distance<13&&seed>.42)casa(x,z,seed,true);
-    else{
-      const h=.24+seed*.7;
-      add(block,walls[Math.floor(seed*walls.length)],x,h*.5,z,.91,h,.91);
-      roof(x,z,h,.95,.95,.1,Math.floor(seed*tile.length),0,true);
-    }
-    if(seed>.30){
-      add(ball,bulb,x+.61,.15,z+.64,.025,.032,.025);
-      add(disc,glow,x+.61,.011,z+.64,.9,1,.78);
+  const pitch=3.55;
+  for(let ix=-11;ix<=11;ix++)for(let iz=-13;iz<=9;iz++){
+    let x=mid+ix*pitch, z=mid+iz*pitch;
+    if(x>-.5&&x<n-.5&&z>-.5&&z<n-.5)continue;
+    if(x<-.5)x=Math.min(x,-2.58);
+    if(x>n-.5)x=Math.max(x,n+1.58);
+    if(z<-.5)z=Math.min(z,-2.58);
+    if(z>n-.5)z=Math.max(z,n+1.58);
+    if(Math.abs(x-mid)<4.7&&z>n&&z<n+6.3)continue;
+    courtyard(x,z,2.78,.185,Math.hypot(ix,iz)<5);
+    for(const side of [-1,1]){
+      const edge=side*1.47;
+      slab(amber,x+edge,.010,z,.028,.009,2.62);
+      slab(amber,x,.010,z+edge,2.62,.009,.028);
+      for(const segment of [-1.08,0,1.08]){
+        add(disc,glow,x+edge,.015,z+segment,.82,1,1.65);
+        add(disc,glow,x+segment,.015,z+edge,1.65,1,.82);
+      }
+      add(ball,bulb,x+edge,.21,z+1.04,.045,.035,.045);
+      add(ball,bulb,x+1.04,.21,z+edge,.045,.035,.045);
     }
   }
   const plaza=n+2.25;
@@ -165,7 +208,7 @@ export function andeanCity(root,scene,pad){
   slab(stucco,mid,.31,plaza,.11,.27,.11);
   const churchZ=n+4.55;
   slab(rose,mid,.59,churchZ,1.44,1.18,1.17);
-  roof(mid,churchZ,1.18,1.53,1.25,.34,1);
+  churchRoof(mid,churchZ,1.18,1.53,1.25,.34,1);
   slab(doors,mid,.32,churchZ-.595,.34,.61,.032);
   add(ball,glass,mid,.92,churchZ-.616,.125,.125,.025);
   for(const dx of [-.60,-.25,.25,.60]){
@@ -194,18 +237,20 @@ export function andeanCity(root,scene,pad){
   return {buildings,traffic:[],water:[]};
 }
 
-const mountainMaterial=basic(0xffffff);
+const mountainMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,dithering:true});
 const ridgeGeometries=[0,1,2].map(layer=>{
-  const vertices=[], colors=[], indices=[], segments=160;
-  const near=[0x304968,0x223952,0x182c43][layer];
+  const vertices=[], colors=[], indices=[], segments=224;
+  const ridgeColor=new T.Color([0x152941,0x29435e,0x496077][layer]);
+  const haze=new T.Color(0x52677b);
   for(let i=0;i<=segments;i++){
-    const a=i/segments*2*Math.PI, radius=57+layer*17;
-    const r=radius+Math.cos(a*7+layer)*2;
-    const h=3+Math.pow(Math.max(0,Math.sin(a*4+layer)*.42+Math.sin(a*9+layer*.4)*.24+.42),1.3)*(14+layer*3)
-      +hash(i%segments,layer)*1.16;
-    const c=new T.Color(near).multiplyScalar(.88+hash(i%segments,layer,1)*.28);
-    vertices.push(Math.cos(a)*r,-1,Math.sin(a)*r,Math.cos(a)*r,h,Math.sin(a)*r);
-    colors.push(c.r*.56,c.g*.62,c.b*.71,c.r,c.g,c.b);
+    const a=i/segments*2*Math.PI, radius=62+layer*19;
+    const r=radius+Math.cos(a*7+layer)*2.5;
+    const contour=Math.sin(a*3+layer*.75)*.34+Math.sin(a*7+layer*.41)*.26+Math.sin(a*13+layer)*.13+Math.sin(a*27)*.052;
+    const h=2.1+layer*1.45+Math.pow(Math.max(.08,contour+.43),1.45)*(8+layer*6);
+    const c=ridgeColor.clone().multiplyScalar(.94+.06*Math.sin(a*11+layer));
+    const base=c.clone().lerp(haze,.68);
+    vertices.push(Math.cos(a)*r,-.3,Math.sin(a)*r,Math.cos(a)*r,h,Math.sin(a)*r);
+    colors.push(base.r,base.g,base.b,c.r,c.g,c.b);
     if(i<segments){const j=i*2;indices.push(j,j+1,j+2,j+1,j+3,j+2);}
   }
   const geometry=new T.BufferGeometry();
@@ -214,8 +259,7 @@ const ridgeGeometries=[0,1,2].map(layer=>{
   geometry.setIndex(indices);
   return geometry;
 });
-mountainMaterial.vertexColors=true;mountainMaterial.side=T.DoubleSide;mountainMaterial.fog=false;
-const skyGeometry=new T.SphereGeometry(115,24,12);
+const skyGeometry=new T.SphereGeometry(146,48,24);
 const skyMaterial=new T.ShaderMaterial({
   side:T.BackSide,depthWrite:false,
   vertexShader:`
@@ -232,17 +276,18 @@ const skyMaterial=new T.ShaderMaterial({
     void main(){
       vec3 d=normalize(direction);
       float h=max(0.,d.y);
-      vec3 sky=mix(vec3(.25,.39,.59),vec3(.009,.027,.095),pow(smoothstep(0.,.71,h),.54));
-      vec3 dusk=normalize(vec3(-.35,.04,-1.));
-      float sunset=pow(max(0.,dot(d,dusk)),9.)*exp(-h*7.);
-      sky+=vec3(.28,.139,.064)*sunset;
-      vec2 uv=d.xz/max(.07,h+.11)*vec2(3.5,1.7);
-      float f=.6*noise(uv)+.27*noise(uv*2.16)+.13*noise(uv*4.71);
-      float cloud=smoothstep(.43,.81,f)*smoothstep(.014,.13,h)*(1.-smoothstep(.63,1.,h));
-      sky=mix(sky,sky*.36+vec3(.016,.025,.043),cloud*.85);
+      vec3 sky=mix(vec3(.24,.37,.49),vec3(.012,.035,.098),1.-exp(-h*3.25));
+      vec3 dusk=normalize(vec3(-.4,.045,-1.));
+      float sunset=pow(max(0.,dot(d,dusk)),6.)*exp(-h*10.);
+      sky+=vec3(.23,.096,.038)*sunset;
+      vec2 uv=d.xz/(.22+h)*vec2(2.1,1.14);
+      float f=.62*noise(uv)+.27*noise(uv*2.07+2.)+.11*noise(uv*4.29-7.);
+      float cloud=smoothstep(.31,.77,f)*smoothstep(.008,.14,h)*(1.-smoothstep(.64,.94,h));
+      sky=mix(sky,sky*.38+vec3(.018,.03,.052),cloud*.8);
       gl_FragColor=vec4(sky,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
+      gl_FragColor.rgb+=(rand(gl_FragCoord.xy)-.5)/255.;
     }`
 });
 

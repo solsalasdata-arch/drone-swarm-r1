@@ -27,7 +27,7 @@ const environmentSetting=()=>andean&&document.getElementById("flight-environment
 const cameraLooks={
   chase:{fov:58,near:.1,exposure:.94,sky:.22,toneMapping:T.ACESFilmicToneMapping},
   orbit:{fov:50,near:.1,exposure:1,sky:.23,toneMapping:T.ACESFilmicToneMapping},
-  aerial:{fov:47,near:.1,exposure:.95,sky:.22,toneMapping:T.AgXToneMapping},
+  aerial:{fov:54,near:.1,exposure:1.05,sky:.22,toneMapping:T.AgXToneMapping},
   top:{fov:50,near:.1,exposure:1.04,sky:.23,toneMapping:T.ACESFilmicToneMapping},
   fpv:{fov:68,near:.18,exposure:.72,sky:.095,toneMapping:T.AgXToneMapping},
 };
@@ -478,12 +478,12 @@ function setLighting(v,dark){
   world.environment=dark?null:v.hdr||null;
   world.environmentIntensity=.56;world.environmentRotation.y=2.15;
   world.fog.color.setHex(dark?0x334760:0x50414e);
-  world.fog.density=dark?.020:.040;
+  world.fog.density=dark?.027:.040;
   ambient.color.setHex(dark?0xb5ceff:0xffddc9);
-  ambient.groundColor.setHex(dark?0x7d7290:0x867d93);
-  ambient.intensity=dark?1.68:1.15;
+  ambient.groundColor.setHex(dark?0x465475:0x867d93);
+  ambient.intensity=dark?1.27:1.15;
   sun.color.setHex(dark?0xffd5ad:0xffc48f);
-  sun.intensity=dark?1.18:2;
+  sun.intensity=dark?.94:2;
 }
 function configure(v){
   const current=qualitySetting();
@@ -579,6 +579,7 @@ const chaseOffset=new T.Vector3(), chaseXZ=new T.Vector3(), chaseRay=new T.Rayca
   rayDirection=new T.Vector3(), rayEntry=new T.Vector3();
 const maxChaseTilt=T.MathUtils.degToRad(76), overheadBounds=new T.Box3();
 const overheadTilts=[86,88,89.99].map(T.MathUtils.degToRad);
+const aerialOffset=new T.Vector3();
 function fitChase(eye,aim,bounds,camera){
   chaseBack.subVectors(eye,aim).normalize();
   chaseRight.crossVectors(camera.up,chaseBack).normalize();
@@ -647,7 +648,8 @@ function clearChase(eye,aim,bounds,camera,active,buildings,minElevation){
 function updateCamera(v,now,landed){
   const mode=cameraSetting(), changed=v.mode!==mode;
   const n=v.size, mid=(n-1)/2, {camera,controls}=v;
-  v.mode=mode;controls.enabled=mode==="orbit"||mode==="top"||mode==="aerial";
+  const lowAerial=mode==="aerial"&&v.environment==="andean";
+  v.mode=mode;controls.enabled=mode==="orbit"||mode==="top"||(mode==="aerial"&&!lowAerial);
   if(changed){
     const look=cameraLooks[mode];
     camera.fov=look.fov;camera.near=look.near;camera.far=v.environment==="andean"?180:120;camera.updateProjectionMatrix();
@@ -664,7 +666,7 @@ function updateCamera(v,now,landed){
     eye.y=Math.max(flightAltitude,eye.y)+.11;
     camera.position.copy(eye);
     camera.lookAt(aim.set(eye.x-Math.sin(yaw)*3,eye.y-.47,eye.z-Math.cos(yaw)*3));
-  }else if(mode==="chase"){
+  }else if(mode==="chase"||lowAerial){
     swarmBounds.makeEmpty();
     active=v.drones.filter((_,i)=>!landed[i]);
     if(!active.length)active=v.drones;
@@ -672,9 +674,21 @@ function updateCamera(v,now,landed){
     const farthest=swarmBounds.max.z, spread=Math.hypot(swarmBounds.max.x-swarmBounds.min.x,swarmBounds.max.z-swarmBounds.min.z);
     swarmBounds.getCenter(center);
     swarmBounds.expandByScalar(.48);
-    eye.set(mix(v.avenue,center.x,.60),Math.max(2.7,center.y+1.25),farthest+Math.max(2.6,n*.19));
-    aim.copy(center);aim.y-=.55;aim.z-=n*.10;
-    clearChase(eye,aim,swarmBounds,camera,v.drones,v.buildings,.28+Math.min(.62,spread*.095));
+    if(lowAerial){
+      aim.copy(center);aim.y+=.17;
+      for(const [dx,dz] of [[.28,1],[-.28,1],[1,.28],[-1,.28],[.28,-1],[-.28,-1]]){
+        aerialOffset.set(dx,0,dz).normalize();
+        eye.copy(aim).addScaledVector(aerialOffset,Math.max(3.8,spread*.48));
+        eye.y=Math.max(2.65,center.y+.83);
+        fitChase(eye,aim,swarmBounds,camera);
+        if(!chaseBlocked(eye,active,v.buildings))break;
+      }
+      if(chaseBlocked(eye,active,v.buildings))clearChase(eye,aim,swarmBounds,camera,active,v.buildings,.18);
+    }else{
+      eye.set(mix(v.avenue,center.x,.60),Math.max(2.7,center.y+1.25),farthest+Math.max(2.6,n*.19));
+      aim.copy(center);aim.y-=.55;aim.z-=n*.10;
+      clearChase(eye,aim,swarmBounds,camera,v.drones,v.buildings,.28+Math.min(.62,spread*.095));
+    }
   }else if(changed){
     controls.target.set(mid,mode==="aerial"?n*.43:0,mode==="aerial"?mid-n*.53:mid);
     controls.maxPolarAngle=mode==="top"?Math.PI/2:Math.PI*.48;
@@ -685,13 +699,15 @@ function updateCamera(v,now,landed){
     else camera.position.set(mid+n*.28,n*.76,mid+n*.78);
     controls.update();
   }
-  if(mode==="chase"){
+  if(mode==="chase"||lowAerial){
     const alpha=changed||!v.cameraTime||reducedMotion.matches ? 1 :
       Math.max(.06,1-Math.exp(-Math.max(0,now-v.cameraTime)/135));
     camera.position.lerp(eye,alpha);controls.target.lerp(aim,alpha);
     fitChase(camera.position,controls.target,swarmBounds,camera);
-    if(chaseBlocked(camera.position,v.drones,v.buildings)){
-      clearChase(camera.position,controls.target,swarmBounds,camera,v.drones,v.buildings,0);
+    const subjects=lowAerial?active:v.drones;
+    if(chaseBlocked(camera.position,subjects,v.buildings)){
+      if(lowAerial){camera.position.copy(eye);controls.target.copy(aim);}
+      else clearChase(camera.position,controls.target,swarmBounds,camera,subjects,v.buildings,0);
     }
     camera.lookAt(controls.target);
   }
@@ -809,7 +825,7 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     d.discs.forEach(disc=>disc.visible=!arrived);
     d.downlight.visible=!arrived&&v.level!=="low";
     d.marker.position.set(x,h-.14,z); d.marker.material.color.set(frame.hit?.[i]?0xff5036:d.color);
-    d.marker.material.opacity=frame.hit?.[i]?1:.65;
+    d.marker.material.opacity=frame.hit?.[i]?1:environment==="andean"&&cameraSetting()==="aerial"?.23:.65;
     d.marker.scale.setScalar(frame.hit?.[i] ? .48 : .35);
     const [ex,ez]=xz(prev.e[i],frame.e[i]);
     d.estimate.visible=d.estimateLink.visible=Math.hypot(ex-x,ez-z)>1e-5;
