@@ -37,8 +37,12 @@ Este repositorio contiene el marco experimental de mi Trabajo Final de la **Lice
 ## 💻 Cómo ejecutarlo
 
 ```bash
-pip install -r requirements.txt
-pytest -q                                   # tests (~5 s)
+python -m venv .venv
+source .venv/bin/activate                   # Windows: .venv\Scripts\activate
+# CPU (Linux/Windows; en macOS usar el índice habitual de PyPI)
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -e '.[eval,dev,viz]'
+python -m pytest -q
 
 # Un dron (PPO, ~10 min por modelo en CPU)
 python train.py --scenario dinamico         # 1M pasos; también: estatico, ruido_gps, ruido_kalman
@@ -56,6 +60,14 @@ python play.py --scenario show_luces        # ventana interactiva (teclas en pan
 python export_episodes.py                   # graba episodios para docs/index.html
 python export_policies.py                   # redes para docs/simulador.html (se abre directo en el navegador)
 ```
+
+Se requiere Python 3.10+. La paridad con JavaScript requiere Node.js en PATH (CI usa 24.22.3 y no permite omitirla). Para reutilizar solo el núcleo, instalar `.` sin extras; `[train]`, `[eval]`, `[viz]` y `[dev]` agregan entrenamiento, evaluación, Pygame y pruebas, respectivamente. Los scripts, datos y demos viven en el checkout.
+
+`docs/index.html` reproduce fotogramas de episodios grabados en Python con checkpoints y dinámica históricos. `docs/simulador.html` ejecuta un simulador independiente en el navegador: podés cambiar parámetros y dinámica (v1/v2/v3), pero la misma semilla no genera el mismo mapa que en Python.
+
+`exogena-v3` (optativa con `--dynamics exogena-v3`) conserva el mundo exógeno de v2 y anula simultáneamente los movimientos hacia un destino disputado o que intercambian posiciones. Si un movimiento anulado impide otro, se propaga el bloqueo; un dron quieto no recibe una colisión por ese bloqueo. V1/v2 siguen disponibles y no cambian. En Python, v2/v3 usan ruido LIDAR por episodio/paso/dron; v1 conserva el muestreo al observar para reproducir los resultados publicados.
+
+Para medir latencia CPU: `OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 python benchmark.py --threads 1`. Guarda p50/p95 y tamaño de muestra en `runs/eval/benchmark-*/latencia.csv`, con semilla de calentamiento, hardware e hilos en el manifiesto. Reporta reset por episodio y observación, inferencia o planificación, simulación y paso completo por equipo (la carga del modelo y la agregación de métricas quedan fuera).
 
 Los modelos publicados permiten correr `evaluate.py`, `play.py` y el visor web sin reentrenar. Las evaluaciones usan `exogena-v2` por defecto y aceptan `--dynamics reactiva-v1` para conservar la dinámica histórica. Cada corrida escribe un manifiesto y no se fusiona con corridas previas; `--out-dir` debe apuntar a un directorio nuevo. `./reproducir.sh` reentrena modelos, genera nuevas evaluaciones y actualiza los datos de los visores, pero no reemplaza los CSV de referencia en `results/eval/`.
 
