@@ -48,6 +48,7 @@
     size: 10, n_agents: 1, n_static: 8, n_dynamic: 0, move_prob: 0.7, turn_prob: 0.2, max_steps: 60,
     layout: "aleatorio", formation: "aleatoria", start_zone: "aleatoria", view_radius: 3, min_goal_frac: 0.7,
     sensor: "perfecto", gps_sigma: 0, odom_sigma: 0.1, lidar_flip: 0,
+    dynamics: "reactiva-v1",
     r_step: -0.1, r_progress: 1, r_goal: 10, r_collision: -5, r_wall: -0.5, sharing: 0,
   };
   function config(name, overrides) { return Object.assign({}, DEFAULTS, PRESETS[name] || {}, overrides || {}); }
@@ -198,6 +199,7 @@
     get done() { return this.allReached || this.timeout; }
     step(actions) {
       const c = this.cfg, n = this.n, eq = (a, b) => a[0] === b[0] && a[1] === b[1];
+      const exogenous = c.dynamics !== "reactiva-v1", symmetric = c.dynamics === "exogena-v3";
       this.t += 1;
       const rewards = Array(n).fill(0), collided = Array(n).fill(false), wall = Array(n).fill(false);
       const old = this.pos.map(p => p.slice()), dyn = this.dynMask(false);
@@ -206,26 +208,31 @@
         if (this.reached[i]) continue;
         const a = ACTIONS[actions[i]], p = [this.pos[i][0] + a[0], this.pos[i][1] + a[1]];
         if (!this.inBounds(p)) wall[i] = true;
-        else if (this.static[this.idx(p[0], p[1])] || dyn[this.idx(p[0], p[1])]) collided[i] = true;
+        else if (this.static[this.idx(p[0], p[1])] ||
+                 (dyn[this.idx(p[0], p[1])] && (!exogenous || actions[i] !== 0))) collided[i] = true;
         else target[i] = p;
       }
       for (let r = 0; r < n; r++) {                                      // 2) conflictos entre drones
-        let changed = false;
+        const blocked = [];
         for (let i = 0; i < n; i++) {
           if (eq(target[i], this.pos[i])) continue;
           for (let j = 0; j < n; j++) {
             if (i === j) continue;
             if (eq(target[i], target[j]) || (eq(target[i], this.pos[j]) && eq(target[j], this.pos[i]))) {
-              target[i] = this.pos[i].slice(); collided[i] = true; changed = true; break;
+              blocked.push(i);
+              if (!symmetric) target[i] = this.pos[i].slice();
+              break;
             }
           }
         }
-        if (!changed) break;
+        if (!blocked.length) break;
+        for (const i of blocked) { target[i] = this.pos[i].slice(); collided[i] = true; }
       }
       this.pos = target;
       this.prevDyn = this.dyn.map(p => p.slice());                       // 3) obstáculos móviles
       if (this.dyn.length) {
-        const occ = new Set(this.pos.map(p => p[0] + "," + p[1])), goalCells = new Set(this.goals.map(g => g[0] + "," + g[1]));
+        const occ = new Set(exogenous ? [] : this.pos.map(p => p[0] + "," + p[1]));
+        const goalCells = new Set(this.goals.map(g => g[0] + "," + g[1]));
         for (let k = 0; k < this.dyn.length; k++) {
           const u = [this.dynRng(), this.dynRng(), this.dynRng(), this.dynRng()];
           if (u[0] < c.turn_prob) this.dynHeading[k] = 1 + Math.floor(u[1] * (N_ACTIONS - 1));
@@ -240,6 +247,11 @@
           }
           this.dyn[k] = p;
         }
+        if (exogenous) {
+          const occupied = this.dynMask(false);
+          for (let i = 0; i < n; i++)
+            if (!this.reached[i] && occupied[this.idx(...this.pos[i])]) collided[i] = true;
+        }
       }
       const newly = Array(n).fill(false);                                // 4) recompensas y sensores
       for (let i = 0; i < n; i++) {
@@ -253,6 +265,12 @@
         if (wall[i]) rewards[i] += c.r_wall;
         if (eq(this.pos[i], this.goals[i])) { rewards[i] += c.r_goal; this.reached[i] = true; newly[i] = true; }
         this.est[i] = this.sensors[i].step(this.pos[i], [this.pos[i][0] - old[i][0], this.pos[i][1] - old[i][1]]);
+      }
+      if (c.sharing > 0 && n > 1) {
+        const active = rewards.filter((_, i) => !this.reached[i] || newly[i]);
+        const mean = active.length ? active.reduce((a, b) => a + b, 0) / active.length : 0;
+        for (let i = 0; i < n; i++)
+          rewards[i] = !this.reached[i] || newly[i] ? (1 - c.sharing) * rewards[i] + c.sharing * mean : 0;
       }
       this.errSum += this.est.reduce((a, e, i) => a + Math.hypot(e[0] - this.pos[i][0], e[1] - this.pos[i][1]), 0) / n; this.errN += 1;
       this.lastCollided = collided;

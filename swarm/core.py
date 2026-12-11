@@ -30,7 +30,8 @@ VISIT_CAP = 4.0
 N_HINT = 4  # largo de la pista global (una entrada por dirección de movimiento)
 LEGACY_DYNAMICS = "reactiva-v1"
 EXOGENOUS_DYNAMICS = "exogena-v2"
-DYNAMICS = (LEGACY_DYNAMICS, EXOGENOUS_DYNAMICS)
+SYMMETRIC_DYNAMICS = "exogena-v3"
+DYNAMICS = (LEGACY_DYNAMICS, EXOGENOUS_DYNAMICS, SYMMETRIC_DYNAMICS)
 
 
 @dataclass
@@ -230,7 +231,7 @@ class GridSwarm:
         self.dyn = cells[self.rng.choice(len(cells), size=k, replace=False)].astype(np.int64) if k else np.zeros((0, 2), np.int64)
         self.dyn_heading = self.rng.integers(1, N_ACTIONS, size=len(self.dyn))
         self.prev_dyn = self.dyn.copy()
-        if cfg.dynamics == EXOGENOUS_DYNAMICS:
+        if cfg.dynamics != LEGACY_DYNAMICS:
             self.lidar_episode_seed = int(self.lidar_rng.integers(2**63))
 
         self.sensors = []
@@ -255,7 +256,7 @@ class GridSwarm:
         self.prev_dyn = self.dyn.copy()
         if not len(self.dyn):
             return
-        exogenous = cfg.dynamics == EXOGENOUS_DYNAMICS
+        exogenous = cfg.dynamics != LEGACY_DYNAMICS
         occ_agents = set() if exogenous else {tuple(p) for p in self.pos}
         goal_cells = {tuple(g) for g in self.goals}
         u = self.dyn_rng.random((len(self.dyn), 4))
@@ -283,6 +284,28 @@ class GridSwarm:
             occupied = self.dyn_mask()
             collided |= ~self.reached & occupied[self.pos[:, 0], self.pos[:, 1]]
 
+    def _resolve_conflicts(self, target, collided):
+        symmetric = self.cfg.dynamics == SYMMETRIC_DYNAMICS
+        for _ in range(self.n):
+            blocked = []
+            for i in range(self.n):
+                if np.array_equal(target[i], self.pos[i]):
+                    continue
+                for j in range(self.n):
+                    if i == j:
+                        continue
+                    same_cell = np.array_equal(target[i], target[j])
+                    swap = np.array_equal(target[i], self.pos[j]) and np.array_equal(target[j], self.pos[i])
+                    if same_cell or swap:
+                        blocked.append(i)
+                        if not symmetric:
+                            target[i] = self.pos[i]
+                        break
+            if not blocked:
+                break
+            target[blocked] = self.pos[blocked]
+            collided[blocked] = True
+
     def step(self, actions) -> tuple[np.ndarray, dict]:
         cfg, rc = self.cfg, self.cfg.reward
         actions = np.asarray(actions, dtype=np.int64).reshape(self.n)
@@ -309,23 +332,7 @@ class GridSwarm:
                 target[i] = p
 
         # 2) Conflictos entre drones: misma celda destino o intercambio de posiciones
-        for _ in range(self.n):
-            changed = False
-            for i in range(self.n):
-                if np.array_equal(target[i], self.pos[i]):
-                    continue
-                for j in range(self.n):
-                    if i == j:
-                        continue
-                    same_cell = np.array_equal(target[i], target[j])
-                    swap = np.array_equal(target[i], self.pos[j]) and np.array_equal(target[j], self.pos[i])
-                    if same_cell or swap:
-                        target[i] = self.pos[i]
-                        collided[i] = True
-                        changed = True
-                        break
-            if not changed:
-                break
+        self._resolve_conflicts(target, collided)
         self.pos = target
 
         # 3) Obstáculos dinámicos
@@ -393,7 +400,7 @@ class GridSwarm:
         flip = self.cfg.sensor.lidar_flip_prob
         if flip > 0:
             rng = (np.random.default_rng([self.lidar_episode_seed, self.t, i])
-                   if self.cfg.dynamics == EXOGENOUS_DYNAMICS else self.lidar_rng)
+                   if self.cfg.dynamics != LEGACY_DYNAMICS else self.lidar_rng)
             out[:3] = noisy_lidar(out[:3], flip, rng)
         return out
 
