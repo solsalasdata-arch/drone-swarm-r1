@@ -66,7 +66,7 @@ Se requiere Python 3.10+. La paridad con JavaScript requiere Node.js en PATH (CI
 
 `docs/index.html` reproduce fotogramas de episodios grabados en Python con checkpoints y dinámica históricos. `docs/simulador.html` ejecuta un simulador independiente en el navegador: podés cambiar parámetros y dinámica (v1/v2/v3), pero la misma semilla no genera el mismo mapa que en Python.
 
-Con el servidor local abierto, visitá [el visor grabado](http://localhost:8000/) o [el simulador interactivo](http://localhost:8000/simulador.html). Vuelo 3D requiere HTTP y WebGL 2; si abrís los archivos directamente desde el disco, podés usar Vuelo 2D o Grilla clásica.
+Con el servidor local abierto, visitá [el visor grabado](http://localhost:8000/) o [el simulador interactivo](http://localhost:8000/simulador.html). Vuelo 3D requiere HTTP y WebGL 2; si abrís los archivos directamente desde el disco, podés usar Vuelo 2D o Grilla clásica. En Vuelo 3D, la calidad Automática ajusta el renderizado según el rendimiento; elegí Baja para desactivar el posprocesado. Las texturas y la iluminación están incluidas localmente ([créditos CC0](docs/assets/CREDITS.md)).
 
 `exogena-v3` (optativa con `--dynamics exogena-v3`) conserva el mundo exógeno de v2. Ante un destino disputado que puede quedar libre, la prioridad seudoaleatoria depende de la semilla, el episodio, el paso y la celda de origen, no del orden de los drones ni del método. Los que ceden el paso no suman colisiones; los intentos de intercambio directo o de entrada en una celda que sigue ocupada sí cuentan para el dron que intenta moverse. V1/v2 siguen disponibles y no cambian. En Python, v2/v3 usan ruido LIDAR por episodio/paso/dron; v1 conserva el muestreo al observar para reproducir los resultados publicados.
 
