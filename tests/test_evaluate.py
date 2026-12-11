@@ -70,7 +70,7 @@ def test_pairing_and_holm_for_constant_differences():
 
 def test_evaluation_csv_keeps_small_p_values(tmp_path, monkeypatch):
     out = tmp_path / "run"
-    monkeypatch.setattr("sys.argv", ["evaluate.py", "--episodes", "20", "--scenarios", "dinamico",
+    monkeypatch.setattr("sys.argv", ["evaluate.py", "--episodes", "22", "--scenarios", "dinamico",
                                      "--allow-partial", "--out-dir", str(out)])
     monkeypatch.setattr(evaluate, "policy_matrix", lambda sc: {"ppo": None, "astar": None})
     monkeypatch.setattr(evaluate, "load_policy", lambda method, ck: method)
