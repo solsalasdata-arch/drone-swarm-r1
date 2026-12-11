@@ -254,13 +254,14 @@
     const notice=document.getElementById("flight-notice"), quality=document.getElementById("flight-quality");
     let failed=false;
     function fallback(message) {
+      if(failed)return;
       failed=true;
       select.querySelector('option[value="3d"]').disabled=true;
       if(select.value==="3d")select.value="flight";
       notice.textContent=message;notice.hidden=false;button.disabled=true;quality.disabled=true;
       update();
     }
-    const unavailable=()=>fallback("Vuelo 3D no está disponible (se necesita WebGL 2). Mostrando Vuelo 2D.");
+    const unavailable=()=>fallback("No se pudo mostrar Vuelo 3D. Mostrando Vuelo 2D.");
     function refresh() {
       update();
       const active=select.value==="3d" && !failed && window.Vuelo3D;

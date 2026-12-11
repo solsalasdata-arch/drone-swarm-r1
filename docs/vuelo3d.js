@@ -279,6 +279,7 @@ function setup(target, canvas){
   const renderer=new T.WebGLRenderer({canvas:target,antialias:true,powerPreference:"high-performance"});
   const gl=renderer.getContext(), info=gl.getExtension("WEBGL_debug_renderer_info");
   const software=info && /SwiftShader|llvmpipe|software/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  const halfFloat=Boolean(gl.getExtension("EXT_color_buffer_half_float") || gl.getExtension("EXT_color_buffer_float"));
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;
   renderer.shadowMap.autoUpdate=false;
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;
@@ -294,10 +295,9 @@ function setup(target, canvas){
   sun.castShadow=true;
   sun.shadow.bias=-.00035;sun.shadow.normalBias=.035;
   world.add(sun,sun.target);
-  const v={renderer,world,camera,controls,city,airborne,sun,canvas,target,software,auto:"medium"};
-  configure(v);
+  const v={renderer,world,camera,controls,city,airborne,sun,canvas,target,software,halfFloat,auto:"medium"};
   assetsReady.then(results=>{
-    world.environment=results.at(-1);world.environmentIntensity=.53;
+    if(halfFloat){world.environment=results.at(-1);world.environmentIntensity=.53;}
     if(!target.hidden)render(v);
   },()=>{});
   controls.addEventListener("change",()=>{if(!v.updating&&!target.hidden)render(v);});
@@ -305,7 +305,7 @@ function setup(target, canvas){
 }
 function configure(v){
   const current=document.getElementById("flight-quality")?.value || "auto";
-  const level=current==="auto" ? (v.software?"low":v.auto) : current;
+  const level=!v.halfFloat ? "low" : current==="auto" ? (v.software?"low":v.auto) : current;
   if(v.level===level)return;
   v.level=level;
   const {renderer,canvas,sun,world,camera}=v;
@@ -333,7 +333,21 @@ function configure(v){
   }
 }
 function render(v){
-  if(v.composer)v.composer.render();else v.renderer.render(v.world,v.camera);
+  try{
+    if(v.composer)v.composer.render();else v.renderer.render(v.world,v.camera);
+    if(!v.renderer.getContext().isContextLost())return true;
+  }catch{
+    // The 2D canvas is still available.
+  }
+  return fail(v.canvas);
+}
+function fail(canvas){
+  if(views.get(canvas)!==false){
+    views.set(canvas,false);
+    show2D(canvas);
+    queueMicrotask(()=>document.dispatchEvent(new Event("flight3dfallback")));
+  }
+  return false;
 }
 let probeLast=0, probeFrames=0, probeElapsed=0, probeResult;
 function probe(now,v){
@@ -397,16 +411,27 @@ function draw(canvas,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
   if(!v){
     const target=document.createElement("canvas");target.className="flight3d";target.setAttribute("aria-label","Vista 3D del enjambre");
     try{v=setup(target,canvas);}
-    catch{views.set(canvas,false);return false;}
+    catch{return fail(canvas);}
+    target.hidden=true;
     canvas.after(target);views.set(canvas,v);
     target.addEventListener("webglcontextlost",e=>{
-      e.preventDefault();views.set(canvas,false);show2D(canvas);
-      document.dispatchEvent(new Event("flight3dfallback"));
+      e.preventDefault();fail(canvas);
     });
   }
-  v.target.hidden=false;canvas.hidden=true;
   v.updating=true;
-  if(canvas.id==="cA")probe(now,v);
+  try{
+    drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,length);
+    if(!render(v))return false;
+    v.target.hidden=false;canvas.hidden=true;
+    return true;
+  }catch{
+    return fail(canvas);
+  }finally{
+    v.updating=false;
+  }
+}
+function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,length){
+  if(v.canvas.id==="cA")probe(now,v);
   if(probeResult)v.auto=probeResult;
   configure(v);
   if(v.blocks!==scene.static||v.goals!==scene.goals)rebuild(v,scene,frame,colors);
@@ -446,8 +471,6 @@ function draw(canvas,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     wings.forEach((w,j)=>w.rotation.z=Math.sin(now/92+i)*.7*(j?1:-1));
   });
   v.target.classList.toggle("flight3d-contact",Boolean(contact));
-  render(v);v.updating=false;
-  return true;
 }
 function show2D(canvas) {
   const target=canvas.nextElementSibling;
