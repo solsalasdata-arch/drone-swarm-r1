@@ -174,6 +174,26 @@ def test_obstacle_contact_rule(dynamics):
             np.testing.assert_array_equal(a.dyn_heading, b.dyn_heading)
 
 
+@pytest.mark.parametrize("obstacle_moves", [True, False])
+def test_exogenous_hover_contact_depends_on_obstacle_final_position(obstacle_moves):
+    cfg = scenarios.get("dinamico").with_(n_static=0, n_dynamic=1, dynamics=EXOGENOUS_DYNAMICS,
+                                         move_prob=1, turn_prob=0)
+    sim = GridSwarm(cfg, seed=34)
+    sim.reset()
+    sim.pos[0] = [2, 2]
+    sim.goals[0] = [9, 9]
+    sim.dyn[0] = [1, 2]
+    sim.dyn_heading[0] = 4
+    _, contact = sim.step([0])
+    assert contact["collided"][0] and sim.collisions[0] == 1
+    if not obstacle_moves:
+        sim.cfg = cfg.with_(move_prob=0)
+    _, next_contact = sim.step([0])
+    assert tuple(sim.dyn[0]) == ((3, 2) if obstacle_moves else (2, 2))
+    assert bool(next_contact["collided"][0]) is not obstacle_moves
+    assert sim.collisions[0] == (1 if obstacle_moves else 2)
+
+
 def test_exogenous_lidar_is_independent_of_observation_order():
     cfg = scenarios.get("ruido_gps").with_(dynamics=EXOGENOUS_DYNAMICS, n_agents=2)
     a, b = GridSwarm(cfg, seed=34), GridSwarm(cfg, seed=34)

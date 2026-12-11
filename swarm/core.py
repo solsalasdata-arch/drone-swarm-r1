@@ -301,7 +301,9 @@ class GridSwarm:
             p = self.pos[i] + ACTIONS[actions[i]]
             if not self._in_bounds(p):
                 wall[i] = True
-            elif self.static[p[0], p[1]] or dyn[p[0], p[1]]:
+            elif self.static[p[0], p[1]] or (
+                dyn[p[0], p[1]] and (cfg.dynamics == LEGACY_DYNAMICS or actions[i] != 0)
+            ):
                 collided[i] = True
             else:
                 target[i] = p
