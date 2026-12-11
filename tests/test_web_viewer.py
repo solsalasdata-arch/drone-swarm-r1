@@ -85,6 +85,44 @@ assert.equal(options['option[value="medium"]'].textContent, 'Media');
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
 
 
+@pytest.mark.parametrize("extension", ["none", "EXT_color_buffer_float", "EXT_color_buffer_half_float"])
+def test_hdr_sky_requires_float_render_targets(extension, node):
+    script = r"""
+const assert = require('node:assert/strict');
+const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const extension = process.argv[2];
+class Renderer {
+  shadowMap = {};
+  getContext() { return {getExtension: name => name === extension ? {} : null}; }
+}
+class Scene {
+  environment = null;
+  backgroundRotation = {};
+  environmentRotation = {};
+  add() {}
+}
+class Sun { shadow = {}; }
+class OrbitControls { addEventListener() {} }
+class Stub {}
+const T = {WebGLRenderer: Renderer, Scene, FogExp2: Stub, PerspectiveCamera: Stub,
+  Group: Stub, HemisphereLight: Stub, DirectionalLight: Sun};
+const skyTexture = {}, hdr = {};
+const assetsReady = Promise.resolve([hdr]);
+const setupCode = source.slice(source.indexOf('function setup('), source.indexOf('function configure('));
+const setup = new Function('T','OrbitControls','skyTexture','assetsReady','loadStreetModels',
+  setupCode + '\nreturn setup;')(T, OrbitControls, skyTexture, assetsReady, () => Promise.resolve());
+const {world} = setup({hidden: true}, {width: 1, height: 1});
+assert.equal(world.background, skyTexture);
+assetsReady.then(() => {
+  assert.equal(world.background, extension === 'none' ? skyTexture : hdr);
+  assert.equal(world.environment, extension === 'none' ? null : hdr);
+}).catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run(
+        [node, "-e", script, os.path.join(ROOT, "docs", "vuelo3d.js"), extension], check=True
+    )
+
+
 def test_chase_frames_active_drones_after_damping(node):
     script = r"""
 const assert = require('node:assert/strict');

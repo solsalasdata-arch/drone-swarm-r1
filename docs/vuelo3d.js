@@ -433,9 +433,9 @@ function setup(target, canvas){
   world.add(sun,sun.target);
   const v={renderer,world,camera,controls,city,airborne,sun,canvas,target,software,halfFloat,auto:"medium"};
   assetsReady.then(results=>{
-    const hdr=results.at(-1);
-    world.background=hdr;world.backgroundRotation.y=2.15;
     if(halfFloat){
+      const hdr=results.at(-1);
+      world.background=hdr;world.backgroundRotation.y=2.15;
       world.backgroundBlurriness=.035;
       world.environment=hdr;world.environmentIntensity=.56;world.environmentRotation.y=2.15;
     }
