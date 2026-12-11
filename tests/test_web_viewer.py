@@ -178,6 +178,45 @@ queueMicrotask(() => {
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
 
 
+def test_google_tiles_recenter_without_recreating_the_renderer(node):
+    script = """
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {pathToFileURL} = require('node:url');
+const docs = process.argv[1];
+(async()=>{
+  const T = await import(pathToFileURL(docs + '/vendor/three.module.min.js'));
+  const origin = new T.Vector3(1000,2000,3000);
+  const ellipsoid = {getEastNorthUpFrame: (_,__,___,matrix) => matrix.makeTranslation(...origin)};
+  class TilesRenderer {
+    constructor(){this.group = new T.Group(); this.manager = {addHandler(){}};}
+    registerPlugin(){} setCamera(){} addEventListener(){} setResolutionFromRenderer(){} update(){} dispose(){}
+  }
+  class Draco {setDecoderPath(){return this;}}
+  class Gltf {setDRACOLoader(){return this;}}
+  global.document = {createElement: () => ({append(){},remove(){}})};
+  global.cancelAnimationFrame = () => {};
+  const code = readFileSync(docs + '/google-tiles.js', 'utf8')
+    .replace(/^import .*;$/gm, '').replaceAll('export ', '').replaceAll('import.meta.url', JSON.stringify('http://localhost/google-tiles.js'));
+  const googleView = new Function('T','TilesRenderer','WGS84_ELLIPSOID','DRACOLoader','GLTFLoader',
+    code + '\\nreturn googleView;')(T,TilesRenderer,ellipsoid,Draco,Gltf);
+  const view = {world:new T.Scene(), camera:new T.PerspectiveCamera(), target:{after(){}}, size:10};
+  const tiles = googleView({}, 'salta', view, () => {}, () => {});
+  const group = view.world.children[0];
+  try {
+    for(const size of [10,16]){
+      view.size = size;
+      tiles.update();
+      const mid = (size-1)/2;
+      assert.equal(view.world.children[0], group);
+      assert(origin.clone().applyMatrix4(group.matrixWorld).distanceTo(new T.Vector3(mid,-.9,mid)) < 1e-9);
+    }
+  } finally {tiles.dispose();}
+})().catch(e => {console.error(e);process.exitCode=1;});
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
+
+
 def test_google_key_setup_falls_back_without_resetting_the_view(node):
     script = """
 const assert = require('node:assert/strict');

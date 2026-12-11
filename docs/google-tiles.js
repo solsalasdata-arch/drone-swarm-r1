@@ -36,11 +36,12 @@ export function googleView(source,city,view,onFailure,onReady){
   const [latitude,longitude,height]=cities[city]??cities.salta;
   const origin=WGS84_ELLIPSOID.getEastNorthUpFrame(T.MathUtils.degToRad(latitude),T.MathUtils.degToRad(longitude),
     height,new T.Matrix4());
-  const tiles=new TilesRenderer(rootURL), mid=(view.size-1)/2;
+  const tiles=new TilesRenderer(rootURL);
   tiles.group.matrixAutoUpdate=false;
-  tiles.group.matrix.makeTranslation(mid,-.9,mid).scale(new T.Vector3().setScalar(1/metersPerCell))
-    .multiply(new T.Matrix4().makeRotationX(-Math.PI/2)).multiply(origin.invert());
-  tiles.group.matrixWorldNeedsUpdate=true;
+  tiles.group.matrix.makeRotationX(-Math.PI/2).multiply(origin.invert())
+    .premultiply(new T.Matrix4().makeScale(1/metersPerCell,1/metersPerCell,1/metersPerCell));
+  const offset=new T.Vector3().setFromMatrixPosition(tiles.group.matrix);
+  let center;
   tiles.manager.addHandler(/\.(gltf|glb)(\?|$)/i,new GLTFLoader(tiles.manager).setDRACOLoader(decoder));
   const abort=new AbortController();
   tiles.registerPlugin({
@@ -81,6 +82,12 @@ export function googleView(source,city,view,onFailure,onReady){
   world.add(tiles.group);
   return {
     update(){
+      const mid=(view.size-1)/2;
+      if(center!==mid){
+        center=mid;
+        tiles.group.matrix.setPosition(offset.x+mid,offset.y-.9,offset.z+mid);
+        tiles.group.matrixWorldNeedsUpdate=true;
+      }
       tiles.setResolutionFromRenderer(camera,renderer);
       camera.updateMatrixWorld();
       tiles.group.updateMatrixWorld();

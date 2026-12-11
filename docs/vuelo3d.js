@@ -856,7 +856,7 @@ function draw(canvas,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
 function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,length){
   configure(v);
   const environment=environmentSetting();
-  if(v.blocks!==scene.static||v.goals!==scene.goals||v.environment!==environment||
+  if(v.size!==scene.size||v.blocks!==scene.static||v.goals!==scene.goals||v.environment!==environment||
     (environment==="google"&&v.googleConfig!==googleSource)||
     (environment==="urban"&&(v.streetModels!==streetModels||
       (streetModels?.[3]&&v.usesLampModels!==(v.level!=="low")))))rebuild(v,scene,frame,colors,environment);
