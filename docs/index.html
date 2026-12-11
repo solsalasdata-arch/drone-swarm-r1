@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Enjambre de drones: DRL vs A*</title>
+<link rel="stylesheet" href="vuelo.css">
 <meta name="claude:search" content="Visor interactivo que reproduce episodios de un simulador de enjambre de drones en grilla. Dos paneles muestran el mismo escenario resuelto por aprendizaje por refuerzo (PPO o MAPPO) y por el planificador A*, con selector de escenario, método, episodio, velocidad y línea de tiempo. Muestra obstáculos fijos y móviles, metas, trayectorias, colisiones y drones en meta.">
 <style>
   :root { --bg:#ffffff; --ink:#191919; --ink2:#666666; --grid:#e5e5e5; --static:#3c3c3c; --dyn:#8c8c8c; --panel:#f6f6f6; }
@@ -48,12 +49,13 @@
     <label>Paso <input id="scrub" type="range" min="0" max="60" value="0"></label>
     <button id="play">Pausa</button>
     <button id="restart">Reiniciar</button>
+    <label>Vista <select id="view"><option value="flight">Vuelo</option><option value="grid">Grilla clásica</option></select></label>
   </div>
   <div id="missing">No se encontró <code>episodios.js</code>. Generalo con <code>python export_episodes.py</code>.</div>
 
   <div class="views">
-    <div class="view"><h2 id="tA"></h2><canvas id="cA" width="560" height="560"></canvas><div class="stats" id="sA"></div></div>
-    <div class="view"><h2 id="tB"></h2><canvas id="cB" width="560" height="560"></canvas><div class="stats" id="sB"></div></div>
+    <div class="view"><h2 id="tA"></h2><canvas id="cA" width="560" height="560"></canvas><div class="stats" id="sA"></div><div class="telemetry" id="hudA"></div></div>
+    <div class="view"><h2 id="tB"></h2><canvas id="cB" width="560" height="560"></canvas><div class="stats" id="sB"></div><div class="telemetry" id="hudB"></div></div>
   </div>
 
   <div class="legend">
@@ -63,14 +65,21 @@
     <span><i class="sw" style="background:#257de0;border-radius:50%"></i>Dron</span>
     <span><i class="sw" style="border:1px solid #257de0;border-radius:50%"></i>Posición estimada por sensores</span>
   </div>
+  <p class="sub">En vuelo, el contorno punteado muestra el alcance LIDAR nominal, no las lecturas grabadas. El aviso de contacto es grupal: la grabación no identifica el dron.</p>
   <footer>Código: <code>swarm/</code> del repositorio drone-swarm-r1 · Datos: <code>docs/episodios.js</code> (generado con <code>export_episodes.py</code>).</footer>
 </main>
 <script src="episodios.js"></script>
+<script src="vuelo.js"></script>
 <script>
 const COLORS = ["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2","#ec4647"];
 const D = window.EPISODES;
 const $ = id => document.getElementById(id);
 let t = 0, playing = true, last = 0;
+let animateStep = false;
+const pathsByEpisode = new WeakMap();
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const flight = () => $("view").value === "flight";
+const interval = () => 1000 / +$("speed").value;
 
 function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
 function opts(sel, items){ sel.innerHTML = items.map(([v,l]) => `<option value="${v}">${l}</option>`).join(""); }
@@ -89,7 +98,20 @@ function current(which){
   const sc = D[$("scene").value];
   return sc.methods[$(which).value].episodes[+$("ep").value];
 }
-function restart(){ t = 0; playing = true; $("play").textContent = "Pausa"; update(); }
+function restart(){ t = 0; last = performance.now(); playing = true; animateStep = false; $("play").textContent = "Pausa"; update(); }
+
+function drawFlight(side, fraction, now, refreshHUD){
+  const sc = D[$("scene").value], ep = current("m" + side), k = Math.min(t, ep.frames.length - 1);
+  const frame = ep.frames[k], prev = ep.frames[Math.max(0,k-1)];
+  let paths = pathsByEpisode.get(ep);
+  if (!paths) {
+    paths = frame.p.map((_,i) => ep.frames.map(f => f.p[i]));
+    pathsByEpisode.set(ep, paths);
+  }
+  Vuelo.draw($("c" + side), {size:sc.size, static:ep.static, goals:ep.goals}, frame, prev, paths, COLORS,
+    t > k ? 1 : fraction, now, sc.view_radius ?? 3, t === k && frame.c > prev.c, k+1);
+  if (refreshHUD) Vuelo.telemetry($("hud" + side), frame, k, sc.max_steps, COLORS, k === ep.frames.length-1 && !ep.success);
+}
 
 function draw(canvas, sc, ep, k){
   const g = canvas.getContext("2d"), n = sc.size, W = canvas.width, c = W / n;
@@ -121,18 +143,35 @@ function stats(el, sc, ep, k){
   const state = end ? (ep.success ? "Misión cumplida" : "Tiempo agotado") : "En curso";
   el.innerHTML = `<span>Paso <b>${Math.min(k, ep.frames.length-1)}</b></span><span>En meta <b>${done}/${f.p.length}</b></span><span>Colisiones <b>${f.c}</b></span><span><b>${state}</b></span>`;
 }
-function update(){
+function update(fraction = 1){
   const sc = D[$("scene").value], A = current("mA"), B = current("mB");
   const maxT = Math.max(A.frames.length, B.frames.length) - 1;
   $("scrub").max = maxT; $("scrub").value = t;
   $("tA").innerHTML = `${sc.methods[$("mA").value].label}`;
   $("tB").innerHTML = `${sc.methods[$("mB").value].label}`;
-  draw($("cA"), sc, A, t); draw($("cB"), sc, B, t);
+  for (const side of ["A","B"]) {
+    if (flight()) drawFlight(side, fraction, performance.now(), true);
+    else { draw($("c" + side), sc, side === "A" ? A : B, t); $("hud" + side).replaceChildren(); }
+  }
   stats($("sA"), sc, A, t); stats($("sB"), sc, B, t);
-  if (t >= maxT) { playing = false; $("play").textContent = "Reproducir"; }
+}
+function stop(){
+  playing = false; animateStep = false; $("play").textContent = "Reproducir";
 }
 function loop(ts){
-  if (playing && ts - last > 1000 / +$("speed").value){ last = ts; t++; update(); }
+  if (playing) {
+    const animate = flight() && !reducedMotion.matches;
+    if (ts - last >= interval()) {
+      if (t >= +$("scrub").max) { stop(); update(); }
+      else {
+        last = ts; t++; animateStep = animate;
+        if (!animate && t >= +$("scrub").max) stop();
+        update(animate ? 0 : 1);
+      }
+    } else if (animate) {
+      for (const side of ["A","B"]) drawFlight(side, animateStep ? Math.min(1,(ts-last)/interval()) : 1, ts, false);
+    }
+  }
   requestAnimationFrame(loop);
 }
 
@@ -143,9 +182,14 @@ else {
   $("scene").onchange = sceneChanged;
   ["mA","mB","ep"].forEach(id => $(id).onchange = restart);
   $("restart").onclick = restart;
-  $("play").onclick = () => { if (!playing && t >= +$("scrub").max) t = 0; playing = !playing; $("play").textContent = playing ? "Pausa" : "Reproducir"; };
-  $("scrub").oninput = e => { t = +e.target.value; playing = false; $("play").textContent = "Reproducir"; update(); };
-  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", update);
+  $("play").onclick = () => {
+    if (!playing && t >= +$("scrub").max) { restart(); return; }
+    playing = !playing; animateStep = false; last = performance.now();
+    $("play").textContent = playing ? "Pausa" : "Reproducir"; update();
+  };
+  $("view").onchange = () => { animateStep = false; update(); };
+  $("scrub").oninput = e => { t = +e.target.value; stop(); update(); };
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => update());
   sceneChanged();
   requestAnimationFrame(loop);
 }
