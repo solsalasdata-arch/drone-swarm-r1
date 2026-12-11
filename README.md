@@ -2,7 +2,7 @@
 
 Este repositorio contiene el marco experimental de mi Trabajo Final de la **Licenciatura en Ciencia de Datos (UCASAL)**: planificación autónoma de rutas y coordinación de enjambres de drones mediante **Deep Reinforcement Learning**, comparado contra un planificador clásico **A\***.
 
-📕 **[Trabajo Final completo (PDF)](./Drone_Swarm_DRL_Salas.pdf)** · 📊 **[Presentación de defensa](./Presentacion_Sol_Salas.pdf)** · 📈 **[Resultados reproducibles](./RESULTADOS.md)** · 🎮 **[Simulador interactivo](./docs/simulador.html)** ([versión en línea](https://claude.ai/artifact/G7wmD96BZ638YNUZPu4QmG)) · 🎞️ **[Visor de episodios](./docs/index.html)**
+📕 **[Trabajo Final completo (PDF)](./Drone_Swarm_DRL_Salas.pdf)** · 📊 **[Presentación de defensa](./Presentacion_Sol_Salas.pdf)** · 📈 **[Resultados reproducibles](./RESULTADOS.md)** · 🎮 **[Simulador interactivo](./docs/simulador.html)** ([versión en línea](https://claude.ai/artifact/G7wmD96BZ638YNUZPu4QmG)) · 🎞️ **[Visor de episodios](./docs/index.html)** · 🏙️ **[Enjambre en 3D: ciudad, show nocturno y bosque](./docs/entorno3d.html)** ([versión en línea](https://claude.ai/artifact/Egq9pfnPsVHAKWy4JDvHFk))
 
 ---
 
@@ -20,6 +20,7 @@ Este repositorio contiene el marco experimental de mi Trabajo Final de la **Lice
 | Evaluación: 100 episodios por escenario, CSV, gráficos, pruebas pareadas (t pareada y McNemar) | `evaluate.py`, `evaluate_seeds.py` | 5.6 Métricas, 7 Resultados |
 | Visualización interactiva (Pygame) y visor web comparativo | `play.py`, `docs/index.html` | 6 Caso de estudio |
 | Simulador web: cambiar parámetros (mapa, drones, obstáculos, ruido, Kalman) y comparar métodos en el navegador | `docs/simulador.html`, `docs/simulador.js`, `export_policies.py` | 7 Resultados |
+| Visor 3D realista para el público: vuelos reales de la física 3D (PyBullet) sobre una ciudad, un show de luces nocturno y un bosque; videos para la defensa | `docs/entorno3d.html`, `docs/escenas3d/`, `export_3d.py`, `results/videos/entorno3d_*.mp4` | 6 Caso de estudio, 7.16 |
 | Variante "+ mapa": la observación agrega la pista global del mapa estático | `swarm/core.py` (`global_hint`), `train.py --mapa`, `train_mappo.py --mapa` | 8.3 Líneas futuras |
 | Segunda etapa: recompensa por tiempo (`--paso`), comunicación entre drones (`--comm`), currículum (`--curriculum`) y escalado a 8 y 16 drones | `train_mappo.py`, `swarm/scenarios.py`, `evaluate_mejoras.py` | 7.16 |
 | Capa física 3D (PyBullet): inercia, empuje limitado, viento y colisiones por contacto | `swarm/fisica3d.py`, `evaluate_3d.py` | 7.16 |
@@ -64,6 +65,7 @@ python figuras_mejoras.py && python videos.py
 python play.py --scenario show_luces        # ventana interactiva (teclas en pantalla)
 python export_episodes.py                   # graba episodios para docs/index.html
 python export_policies.py                   # redes para docs/simulador.html (se abre directo en el navegador)
+python export_3d.py                         # vuelos de la física 3D para docs/entorno3d.html (necesita un servidor web: python -m http.server -d docs)
 ```
 
 Los modelos entrenados ya están en `models/`, así que `evaluate.py`, `play.py` y el visor web funcionan sin volver a entrenar. Todo usa semillas fijas. Para reentrenar todos los modelos y regenerar todos los resultados de una vez: `./reproducir.sh` (~4 h en 4 núcleos).
@@ -80,7 +82,7 @@ Los números medidos con este código, la comparación contra A\* y el estado de
 
 Python 3.10+, Gymnasium, PettingZoo, Stable-Baselines3, PyTorch, NumPy, Pandas, SciPy, Matplotlib, Pygame.
 
-El Trabajo Final propone AirSim para simulación 3D; este repositorio usa un simulador de grilla propio para que los experimentos se puedan reproducir en cualquier computadora sin GPU. Integrar AirSim queda como trabajo futuro.
+El Trabajo Final propone AirSim para simulación 3D; este repositorio usa un simulador de grilla propio para que los experimentos se puedan reproducir en cualquier computadora sin GPU. Integrar AirSim queda como trabajo futuro. Para mostrar los resultados en un entorno realista sin GPU, `docs/entorno3d.html` dibuja en 3D (three.js) los vuelos que grabó la capa física PyBullet: los drones, el viento, los choques y los tiempos son los del episodio real; la ciudad, el parque y el bosque son decorado.
 
 ## Licencia
 
