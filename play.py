@@ -20,6 +20,7 @@ import pygame
 from swarm import scenarios
 from swarm.astar import AStarAgent
 from swarm.core import GridSwarm
+from swarm.policies import SB3Policy
 from swarm.sensors import SensorConfig
 from swarm.utils import MODELS_DIR, RESULTS_DIR
 
@@ -34,8 +35,6 @@ SENSOR_MODES = ["perfecto", "gps", "kalman"]
 def load_drl(cfg):
     """Busca un modelo DRL compatible con el escenario (PPO para 1 dron, MAPPO para enjambre)."""
     if cfg.n_agents == 1:
-        from evaluate import SB3Policy
-
         for name in (f"ppo_{cfg.name}_s0", "ppo_dinamico_s0"):
             p = os.path.join(MODELS_DIR, name + ".zip")
             if os.path.exists(p):

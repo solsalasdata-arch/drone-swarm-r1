@@ -3,8 +3,10 @@ import argparse
 
 import pandas as pd
 
-from evaluate import EVAL_SEED, LABELS, add_run_options, create_run, load_policy, run_episode, validate_matrix, write_manifest
+from evaluate import add_run_options, create_run, validate_matrix, write_manifest
 from swarm import scenarios
+from swarm.episode import EVAL_SEED, run_episode
+from swarm.policies import LABELS, load_policy
 
 SINGLE = ["dinamico", "estatico", "no_visto_grande", "no_visto_muros", "no_visto_rapido"]
 MULTI = ["colaborativo", "show_luces", "no_visto_enjambre"]

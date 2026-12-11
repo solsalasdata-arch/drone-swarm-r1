@@ -8,12 +8,15 @@ from dataclasses import replace
 
 import numpy as np
 import pytest
+import torch
 
+from export_policies import layers_of
 from swarm import scenarios
 from swarm.astar import AStarAgent
-from swarm.core import GridSwarm
+from swarm.core import DYNAMICS, SYMMETRIC_DYNAMICS, GridSwarm, bfs_distances
 from swarm.sensors import SensorConfig
-from swarm.utils import ROOT
+from swarm.policies import WEB_POLICIES, policy_matrix
+from swarm.utils import MODELS_DIR, ROOT
 
 NODE = shutil.which("node")
 
@@ -21,7 +24,7 @@ CHECK = r"""
 const S = require(process.argv[2]);
 const fx = JSON.parse(require("fs").readFileSync(process.argv[3], "utf8"));
 const out = fx.map(f => {
-  const w = new S.World(S.config(f.name, f.actions ? { lidar_flip: 0, move_prob: 0, sharing: 0 } : { lidar_flip: 0 }), 1);
+  const w = new S.World(S.config(f.name, { lidar_flip: 0, ...f.config }), 1);
   w.static = Uint8Array.from(f.static); w.pos = f.pos; w.goals = f.goals; w.dyn = f.dyn; w.prevDyn = f.prev;
   w.visits = f.visits.map(v => Float32Array.from(v)); w.est = f.est; w.reached = f.reached;
   w.distMaps = f.goals.map(g => S.bfs(f.size, w.static, g[0], g[1]));
@@ -35,7 +38,7 @@ const out = fx.map(f => {
 });
 global.window = {};
 require(process.argv[4]);
-const logits = window.POLICIES.map(p => ({ expected: p.test.logits,
+const logits = window.POLICIES.map(p => ({ id: p.id, obs: p.test.obs, expected: p.test.logits,
   actual: Array.from(new S.NeuralPolicy(p, 0).logits(Float32Array.from(p.test.obs))) }));
 console.log(JSON.stringify({out, logits}));
 """
@@ -64,9 +67,41 @@ def test_js_matches_python(tmp_path):
         if sc == "colaborativo":
             # Sin movimiento aleatorio: comparamos la transición con el mismo estado.
             sim.cfg = sim.cfg.with_(move_prob=0, reward=replace(sim.cfg.reward, sharing=0))
+            fixtures[-1]["config"] = {"move_prob": 0, "sharing": 0}
             fixtures[-1]["actions"] = expected[-1]["reac"]
             rewards, info = sim.step(fixtures[-1]["actions"])
             expected[-1]["step"] = {"pos": sim.pos.tolist(), "rewards": rewards, "collided": info["collided"]}
+    cases = [
+        ([[1, 2], [3, 2]], [4, 3], [True, True]),
+        ([[3, 2], [1, 2]], [3, 4], [True, True]),
+        ([[1, 2], [2, 2]], [4, 3], [True, True]),
+        ([[1, 2], [2, 2], [3, 2]], [4, 4, 0], [True, True, False]),
+        ([[1, 2], [2, 2], [3, 2]], [4, 4, 4], [False, False, False]),
+    ]
+    for dynamics in DYNAMICS:
+        for pos, actions, collided in cases:
+            n = len(pos)
+            cfg = scenarios.get("colaborativo").with_(n_agents=n, n_static=0, n_dynamic=0, dynamics=dynamics)
+            sim = GridSwarm(cfg, seed=0)
+            sim.reset()
+            sim.pos = sim.est = np.array(pos)
+            sim.goals = np.array([[i, 8] for i in range(n)])
+            sim.dist_maps = [bfs_distances(sim.static, goal) for goal in sim.goals]
+            fixtures.append({"name": "colaborativo", "config": {"n_agents": n, "dynamics": dynamics},
+                             "n": n, "size": cfg.size, "static": sim.static.astype(int).ravel().tolist(),
+                             "pos": pos, "goals": sim.goals.tolist(), "dyn": [], "prev": [],
+                             "visits": [v.ravel().tolist() for v in sim.visits], "est": pos,
+                             "reached": sim.reached.tolist(), "actions": actions})
+            obs = [sim.observe(i, hint=True) for i in range(n)]
+            reac = AStarAgent(True).act_all(sim).tolist()
+            fixed = AStarAgent(False).act_all(sim).tolist()
+            rewards, info = sim.step(actions)
+            if dynamics == SYMMETRIC_DYNAMICS:
+                np.testing.assert_array_equal(info["collided"], collided)
+                if any(collided):
+                    assert sim.pos.tolist() == pos
+            expected.append({"obs": obs, "reac": reac, "fixed": fixed,
+                             "step": {"pos": sim.pos.tolist(), "rewards": rewards, "collided": info["collided"]}})
     fx, script = tmp_path / "fx.json", tmp_path / "check.js"
     fx.write_text(json.dumps(fixtures))
     script.write_text(CHECK)
@@ -82,6 +117,13 @@ def test_js_matches_python(tmp_path):
             np.testing.assert_array_equal(got["step"]["pos"], exp["step"]["pos"])
             np.testing.assert_array_equal(got["step"]["collided"], exp["step"]["collided"])
             np.testing.assert_allclose(got["step"]["rewards"], exp["step"]["rewards"], atol=1e-5)
-    assert result["logits"]
+    checkpoints = {fname.rsplit(".", 1)[0]: fname for sc, method, _ in WEB_POLICIES
+                   for fname in [policy_matrix(sc, historical=True)[method]]}
+    assert {r["id"] for r in result["logits"]} == set(checkpoints)
     for result_logits in result["logits"]:
         np.testing.assert_allclose(result_logits["actual"], result_logits["expected"], atol=3e-4)
+        first, second, output = layers_of(os.path.join(MODELS_DIR, checkpoints[result_logits["id"]]))
+        with torch.no_grad():
+            obs = torch.tensor(result_logits["obs"], dtype=torch.float32)
+            logits = output(torch.tanh(second(torch.tanh(first(obs))))).numpy()
+        np.testing.assert_allclose(result_logits["actual"], logits, atol=3e-4)

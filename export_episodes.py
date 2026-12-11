@@ -8,27 +8,20 @@ import os
 
 import numpy as np
 
-from evaluate import EVAL_SEED, LABELS, RandomPolicy, policies_for
-from swarm.core import GridSwarm
+from swarm.episode import EVAL_SEED, run_episode
+from swarm.policies import LABELS, MULTI_MODEL, SINGLE_MODEL, policies_for
 from swarm.utils import ROOT
 
-SCENES = ["estatico", "dinamico", "ruido_gps", "ruido_kalman", "no_visto_grande", "no_visto_muros",
-          "no_visto_rapido", "colaborativo", "show_luces", "no_visto_enjambre"]
+SCENES = [*SINGLE_MODEL, *MULTI_MODEL]
 
 
 def record(policy, cfg, seed):
-    import torch
-
-    # Misma semilla de muestreo que evaluate.run_episode: el episodio grabado es el mismo que se evaluó
-    torch.manual_seed(seed)
-    if isinstance(policy, RandomPolicy):
-        policy.rng = np.random.default_rng(seed)
-    sim = GridSwarm(cfg, seed=seed)
-    sim.reset()
-    policy.reset()
     frames = []
+    layout = {}
 
-    def snap():
+    def snap(sim):
+        if not frames:
+            layout.update(static=np.argwhere(sim.static).tolist(), goals=sim.goals.tolist())
         frames.append({
             "p": sim.pos.tolist(),
             "d": sim.dyn.tolist(),
@@ -37,16 +30,8 @@ def record(policy, cfg, seed):
             "c": int(sim.collisions.sum()),
         })
 
-    snap()
-    while not (sim.all_reached or sim.timeout):
-        sim.step(policy.act_all(sim))
-        snap()
-    return {
-        "static": np.argwhere(sim.static).tolist(),
-        "goals": sim.goals.tolist(),
-        "frames": frames,
-        "success": bool(sim.all_reached),
-    }
+    metrics = run_episode(policy, cfg, seed, on_frame=snap)
+    return {**layout, "frames": frames, "success": bool(metrics["exito"])}
 
 
 def main():

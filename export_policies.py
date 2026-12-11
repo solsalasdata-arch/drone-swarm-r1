@@ -15,19 +15,8 @@ import torch
 
 from swarm import scenarios
 from swarm.core import GridSwarm
+from swarm.policies import WEB_POLICIES, policy_matrix
 from swarm.utils import MODELS_DIR, ROOT
-
-MODELS = [  # (archivo, etiqueta, escenario de entrenamiento)
-    ("ppo_dinamico_s0.zip", "PPO (entrenado en dinámico)", "dinamico"),
-    ("ppo_mapa_dinamico_s0.zip", "PPO + mapa (entrenado en dinámico)", "dinamico"),
-    ("ppo_ruido_kalman_s0.zip", "PPO (entrenado con ruido + Kalman)", "ruido_kalman"),
-    ("ppo_mapa_ruido_gps_s0.zip", "PPO + mapa (entrenado con GPS ruidoso)", "ruido_gps"),
-    ("mappo_colaborativo_s0.pt", "MAPPO (entrenado en colaborativo)", "colaborativo"),
-    ("mappo_mapa_colaborativo_s0.pt", "MAPPO + mapa (entrenado en colaborativo)", "colaborativo"),
-    ("mappo_show_luces_s0.pt", "MAPPO (entrenado en el show de luces)", "show_luces"),
-    ("mappo_mapa_show_luces_s0.pt", "MAPPO + mapa (entrenado en el show de luces)", "show_luces"),
-]
-
 
 def layers_of(path):
     if path.endswith(".zip"):
@@ -52,7 +41,8 @@ def b64(a):
 
 def main():
     out = []
-    for fname, label, train_sc in MODELS:
+    for train_sc, method, label in WEB_POLICIES:
+        fname = policy_matrix(train_sc, historical=True)[method]
         path = os.path.join(MODELS_DIR, fname)
         if not os.path.exists(path):
             print(f"(no está {fname}, se omite)")

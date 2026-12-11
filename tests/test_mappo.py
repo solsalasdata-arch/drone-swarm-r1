@@ -3,10 +3,11 @@ import os
 import numpy as np
 import torch
 
-from evaluate import RandomPolicy, run_episode
 from swarm import scenarios
 from swarm.core import GridSwarm
+from swarm.episode import run_episode
 from swarm.mappo import MAPPO, MAPPOConfig, MAPPOPolicy
+from swarm.policies import RandomPolicy
 
 
 def test_mappo_trains_and_reloads(tmp_path):
