@@ -255,11 +255,35 @@
     const camera=document.getElementById("flight-camera"), loading=document.getElementById("flight-loading");
     const environment=document.getElementById("flight-environment");
     const obstacles=document.getElementById("flight-obstacles");
+    const googleForm=document.getElementById("flight-google-config"), googleStatus=document.getElementById("flight-google-status");
+    const googleCity=document.getElementById("flight-google-city"), googleInput=document.getElementById("flight-google-key");
+    const googleClear=document.getElementById("flight-google-clear");
+    const keyStorage="vuelo-google-maps-key";
+    let urlKey="", enteredKey="", googleSetup=false, googleLoading=false;
+    if(googleForm){
+      const url=new URL(location.href);
+      urlKey=url.searchParams.get("gkey")?.trim()??"";
+      if(url.searchParams.has("gkey")){
+        url.searchParams.delete("gkey");
+        history.replaceState(history.state,"",url);
+      }
+    }
+    const getKey=()=>{
+      if(urlKey||enteredKey)return urlKey||enteredKey;
+      try{return localStorage.getItem(keyStorage)??"";}catch{return "";}
+    };
+    const setGoogleStatus=message=>{
+      googleStatus.textContent=message;googleStatus.hidden=!message;
+    };
     let environmentRequest, displayedEnvironment="urban";
     let failed=false, moduleRequest, pending=false, previousCamera="chase";
     function loadingState(){
-      if(loading)loading.hidden=(!pending&&!environmentRequest)||failed||select.value!=="3d";
-      if(obstacles)obstacles.hidden=failed||select.value!=="3d"||displayedEnvironment!=="andean";
+      if(loading)loading.hidden=(!pending&&!environmentRequest&&!googleLoading)||failed||select.value!=="3d";
+      if(obstacles)obstacles.hidden=failed||select.value!=="3d"||displayedEnvironment==="urban";
+      if(googleForm){
+        googleForm.hidden=failed||select.value!=="3d"||!googleSetup;
+        googleStatus.hidden=googleForm.hidden||!googleStatus.textContent;
+      }
     }
     function fallback(message) {
       if(failed)return;
@@ -304,8 +328,7 @@
     }
     select.onchange=()=>{refresh();load3D();};
     quality.onchange=refresh;
-    if(environment)environment.onchange=()=>{
-      const name=environment.value;
+    function chooseEnvironment(name){
       const request=window.Vuelo3D.loadEnvironment(name);
       environmentRequest=request;
       loadingState();
@@ -323,7 +346,64 @@
         notice.hidden=false;
         refresh();
       });
+    }
+    function googleFallback(message){
+      googleLoading=false;
+      window.Vuelo3D.useGoogle(null);
+      environment.value="andean";
+      setGoogleStatus(message+" Mostrando Metrópolis andina.");
+      chooseEnvironment("andean");
+    }
+    function chooseGoogle(){
+      googleSetup=true;
+      const key=getKey();
+      if(!key){googleFallback("Configurá una API key para cargar Google 3D Tiles.");return;}
+      const city=googleCity.value, request=window.Vuelo3D.loadGoogle(key);
+      googleLoading=false;
+      environmentRequest=request;
+      setGoogleStatus("");
+      loadingState();
+      request.then(source=>{
+        if(environmentRequest!==request)return;
+        environmentRequest=null;googleLoading=true;
+        displayedEnvironment="google";
+        window.Vuelo3D.useGoogle(source,city);
+        refresh();
+      },error=>{
+        if(environmentRequest!==request)return;
+        const http=/^Google Maps: HTTP (\d+)$/.exec(error?.message);
+        googleFallback(http?`Google Maps rechazó la solicitud (HTTP ${http[1]}).`:"No se pudo cargar Google 3D Tiles.");
+      });
+    }
+    if(environment)environment.onchange=()=>{
+      const name=environment.value;
+      if(name==="google"){chooseGoogle();return;}
+      googleSetup=false;googleLoading=false;
+      if(googleForm)window.Vuelo3D.useGoogle(null);
+      chooseEnvironment(name);
     };
+    if(googleForm){
+      googleForm.onsubmit=event=>{
+        event.preventDefault();
+        const key=googleInput.value.trim();
+        googleInput.value="";
+        if(key){
+          urlKey="";enteredKey=key;
+          try{localStorage.setItem(keyStorage,key);}catch{}
+        }
+        environment.value="google";chooseGoogle();
+      };
+      googleCity.onchange=()=>{if(getKey()){environment.value="google";chooseGoogle();}};
+      googleClear.onclick=()=>{
+        urlKey="";enteredKey="";googleInput.value="";
+        try{localStorage.removeItem(keyStorage);}catch{}
+        googleFallback("API key borrada.");
+      };
+      document.addEventListener("flightgooglefailure",()=>{
+        if(environment.value==="google"&&!environmentRequest)googleFallback("No se pudieron mostrar las teselas de Google Maps.");
+      });
+      document.addEventListener("flightgoogleready",()=>{googleLoading=false;loadingState();});
+    }
     if(camera){
       camera.onchange=()=>{
         if(camera.value!=="top")previousCamera=camera.value;

@@ -64,6 +64,14 @@ python -m http.server -d docs               # sirve los dos visores y sus módul
 
 Se requiere Python 3.10+. La paridad con JavaScript requiere Node.js en PATH (CI usa 24.22.3 y no permite omitirla). Para reutilizar solo el núcleo, instalar `.` sin extras; `[train]`, `[eval]` y `[dev]` agregan entrenamiento, evaluación y pytest, respectivamente. Para usar solo el visor Pygame con los modelos publicados, basta con `python -m pip install '.[viz]'` (preinstalá PyTorch para CPU como arriba si corresponde). Los scripts, datos y demos viven en el checkout.
 
+### Salta real (Google 3D Tiles)
+
+1. En [Google Cloud Console](https://console.cloud.google.com/apis/library/tile.googleapis.com), habilitá **Map Tiles API** en un proyecto con facturación activa. Las solicitudes están sujetas a [cuotas y cargos de Google](https://developers.google.com/maps/documentation/tile/usage-and-billing).
+2. Creá una clave de navegador y restringila a **Map Tiles API** y a los referentes HTTP permitidos (por ejemplo, `http://localhost:8000/*` para pruebas y el origen exacto de despliegue). El navegador envía la clave a Google; no uses una clave de servidor ni la subas al repositorio.
+3. Serví `docs/` por HTTP, elegí **Vuelo 3D → Salta real (Google 3D Tiles)** y pegá la clave en el formulario. Podés cambiar la ubicación a **San Salvador de Jujuy**. **Borrar key** elimina la clave guardada en ese navegador. Para pruebas locales también se acepta `?gkey=TU_CLAVE`; se lee antes que el valor guardado y se retira de la barra al cargar, pero la URL inicial puede quedar en registros del servidor. Preferí el formulario.
+
+Sin clave o si Google no entrega las teselas, el visor vuelve a **Metrópolis andina**. La fotogrametría se usa solo como fondo visual; no determina obstáculos, acciones, perfiles de vuelo ni rutas. La escala y la altura son aproximadas y no sirven para navegación real.
+
 `docs/index.html` reproduce fotogramas de episodios grabados en Python con checkpoints y dinámica históricos. `docs/simulador.html` ejecuta un simulador independiente en el navegador: podés cambiar parámetros y dinámica (v1/v2/v3), pero la misma semilla no genera el mismo mapa que en Python.
 
 Con el servidor local abierto, visitá [el visor grabado](http://localhost:8000/) o [el simulador interactivo](http://localhost:8000/simulador.html). Vuelo 3D requiere HTTP y WebGL 2; si abrís los archivos directamente desde el disco, podés usar Vuelo 2D o Grilla clásica. En Vuelo 3D, elegí Seguimiento, Órbita (arrastrá para girar y usá la rueda para acercar), Cenital o FPV del dron 1. La calidad Automática ajusta el renderizado según el rendimiento; elegí Baja para desactivar el posprocesado. Los modelos, las texturas y la iluminación se cargan localmente ([créditos CC0](docs/assets/CREDITS.md)).

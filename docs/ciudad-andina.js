@@ -75,7 +75,7 @@ const gable=(()=>{
   return new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false}).translate(0,0,-.5);
 })();
 
-export function andeanCity(root,scene,pad){
+export function andeanCity(root,scene,pad,{overlay=false}={}){
   const n=scene.size, mid=(n-1)/2, batches=new Map(), buildings=[];
   const occupied=new Set(scene.static.map(([x,y])=>x+":"+y)), cables=[];
   const stamp=new T.Object3D();
@@ -185,6 +185,7 @@ export function andeanCity(root,scene,pad){
       }
     }
   }
+  if(!overlay){
   slab(road,mid,-.058,mid,116,.11,116);
   for(const side of [-1,1]){
     const edge=mid+side*(n/2+.28);
@@ -197,11 +198,16 @@ export function andeanCity(root,scene,pad){
       else {tree(edge+side*.37,t,.74);tree(t,edge+side*.37,.74);}
     }
   }
+  }
   for(let x=0;x<n;x++)for(let y=0;y<n;y++){
     const z=n-1-y;
     if(occupied.has(x+":"+y)){
       if([[1,0],[-1,0],[0,1],[0,-1]].every(([dx,dy])=>!occupied.has((x+dx)+":"+(y+dy)))){
         cable(x,y,z);
+        continue;
+      }
+      if(overlay){
+        add(block,amber,x,.035,z,.72,.029,.72);
         continue;
       }
       solids=[];
@@ -212,7 +218,7 @@ export function andeanCity(root,scene,pad){
         bounds.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
       }
       buildings.push({meshes:solids,bounds});solids=null;
-    }else{
+    }else if(!overlay){
       const ns=(x+1)%4===0||x===Math.floor(n/2), ew=y%4===1;
       if(ns){
         slab(avenue,x,.001,z,.83,.005,1.005);
@@ -234,6 +240,7 @@ export function andeanCity(root,scene,pad){
       if(x%3===1&&y%3===1)lamp(x-.41,z-.32);
     }
   }
+  if(!overlay){
   const pitch=3.55;
   for(let ix=-11;ix<=11;ix++)for(let iz=-13;iz<=9;iz++){
     let x=mid+ix*pitch, z=mid+iz*pitch;
@@ -286,6 +293,7 @@ export function andeanCity(root,scene,pad){
     slab(iron,x,h+.39,churchZ-.09,.021,.18,.021);
     slab(iron,x,h+.42,churchZ-.09,.094,.02,.021);
     lamp(x+side*.28,churchZ-.77);
+  }
   }
   for(const {geometry,mat,matrices} of batches.values()){
     const mesh=new T.InstancedMesh(geometry,mat,matrices.length);

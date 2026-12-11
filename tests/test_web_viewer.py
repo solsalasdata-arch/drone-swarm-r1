@@ -178,6 +178,56 @@ queueMicrotask(() => {
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
 
 
+def test_google_key_setup_falls_back_without_resetting_the_view(node):
+    script = """
+const assert = require('node:assert/strict');
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const opt = {};
+const els = Object.fromEntries(['view','top','flight-notice','flight-quality','flight-camera',
+  'flight-loading','flight-environment','flight-obstacles','flight-google-config','flight-google-status',
+  'flight-google-city','flight-google-key','flight-google-clear'].map(id => [id, {
+    querySelector: () => opt, setAttribute() {},
+  }]));
+global.document = { getElementById: id => els[id], addEventListener() {} };
+global.location = {protocol:'http:', href:'http://localhost/'};
+const storage = new Map();
+global.localStorage = {
+  getItem: name => storage.get(name), setItem: (name,value) => storage.set(name,value),
+  removeItem: name => storage.delete(name),
+};
+const loads = [];
+global.window = {Vuelo3D: {
+  available: () => true, supportsPostprocessing: () => true, useGoogle() {},
+  loadEnvironment: async name => loads.push(name),
+  loadGoogle: async key => {loads.push(key); throw Error('Google Maps: HTTP 403');},
+}};
+require(process.argv[1]);
+(async()=>{
+  window.Vuelo.enable3D(() => {}, () => true);
+  els.view.value = '3d';
+  const env = els['flight-environment'];
+  env.value = 'google'; env.onchange();
+  await tick();
+  assert.deepEqual(loads,['andean']);
+  assert.equal(env.value,'andean');
+  assert.equal(els['flight-google-config'].hidden,false);
+  els['flight-google-key'].value = 'invalid-fixture';
+  els['flight-google-config'].onsubmit({preventDefault(){}});
+  await tick();
+  assert.deepEqual(loads,['andean','invalid-fixture','andean']);
+  assert.match(els['flight-google-status'].textContent,/403.*Metrópolis andina/);
+  assert.equal(els['flight-google-key'].value,'');
+  assert.equal(els.view.value,'3d');
+  assert.equal(storage.size,1);
+  els['flight-google-clear'].onclick();
+  await tick();
+  assert.equal(storage.size,0);
+  assert.equal(env.value,'andean');
+})().catch(e => {console.error(e);process.exitCode=1;});
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
+
+
 def test_andean_city_preserves_grid_and_batches_geometry(node):
     script = """
 const assert = require('node:assert/strict');
@@ -213,6 +263,11 @@ const docs = process.argv[1];
   const batches = root.children.length;
   andeanHorizon(root,4.5);
   assert.equal(root.children.length,batches+5);
+  const overlay = new T.Group();
+  const projected = andeanCity(overlay,scene,()=>{},{overlay:true});
+  assert.equal(projected.buildings.length,0);
+  assert.deepEqual(projected.cables,cables);
+  assert(overlay.children.length < 10);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)

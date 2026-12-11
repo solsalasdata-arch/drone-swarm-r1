@@ -16,14 +16,26 @@ const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 const mix = (a,b,t) => a+(b-a)*t;
 const noise = (x,z,s=0) => ((x*137+z*67+x*z*17+s*127+s*s*17)%293)/293;
 const flightAltitude=1.91;
-let andean, andeanRequest;
+let andean, andeanRequest, google, googleSource;
+async function loadGoogle(key){
+  await loadEnvironment("andean");
+  google??=await import("./google-tiles.js");
+  return google.loadGoogleTiles(key);
+}
+function useGoogle(source,city){
+  googleSource=source?{source,city}:null;
+}
 function loadEnvironment(name){
   if(name!=="andean")return Promise.resolve();
   return andeanRequest ??= import("./ciudad-andina.js").then(module=>{andean=module;},error=>{
     andeanRequest=null;throw error;
   });
 }
-const environmentSetting=()=>andean&&document.getElementById("flight-environment")?.value==="andean"?"andean":"urban";
+function environmentSetting(){
+  const name=document.getElementById("flight-environment")?.value;
+  if(name==="google"&&googleSource)return "google";
+  return andean&&name==="andean"?"andean":"urban";
+}
 const cameraLooks={
   chase:{fov:58,near:.1,exposure:.94,sky:.22,toneMapping:T.ACESFilmicToneMapping},
   orbit:{fov:50,near:.1,exposure:1,sky:.23,toneMapping:T.ACESFilmicToneMapping},
@@ -465,12 +477,12 @@ function setup(target, canvas){
     if(halfFloat){
       const hdr=results.at(-1);
       v.hdr=hdr;
-      if(v.environment!=="andean")setLighting(v,false);
+      if(!v.environment||v.environment==="urban")setLighting(v,false);
     }
     if(!target.hidden)render(v);
   },()=>{});
   loadStreetModels().then(()=>{
-    if(!target.hidden&&v.lastFrame&&v.environment!=="andean")draw(canvas,...v.lastFrame);
+    if(!target.hidden&&v.lastFrame&&v.environment==="urban")draw(canvas,...v.lastFrame);
   });
   controls.enableDamping=true;controls.dampingFactor=.13;
   controls.addEventListener("change",()=>{
@@ -545,7 +557,8 @@ function configure(v){
 }
 function render(v){
   try{
-    if(v.composer)v.composer.render();else v.renderer.render(v.world,v.camera);
+    v.google?.update();
+    if(v.composer&&!v.google)v.composer.render();else v.renderer.render(v.world,v.camera);
     if(!v.renderer.getContext().isContextLost())return true;
   }catch{
     // The 2D canvas is still available.
@@ -554,6 +567,7 @@ function render(v){
 }
 function fail(canvas){
   if(views.get(canvas)!==false){
+    views.get(canvas)?.google?.dispose();
     views.set(canvas,false);
     show2D(canvas);
     queueMicrotask(()=>document.dispatchEvent(new Event("flight3dfallback")));
@@ -663,8 +677,8 @@ function updateCamera(v,now,landed){
   v.mode=mode;controls.enabled=mode==="orbit"||mode==="top"||(mode==="aerial"&&!lowAerial);
   if(changed){
     const look=cameraLooks[mode];
-    camera.fov=look.fov;camera.near=look.near;camera.far=v.environment==="andean"?180:120;camera.updateProjectionMatrix();
-    v.renderer.toneMapping=look.toneMapping;v.renderer.toneMappingExposure=look.exposure;
+    camera.fov=look.fov;camera.near=look.near;camera.far=v.environment==="urban"?120:180;camera.updateProjectionMatrix();
+    v.renderer.toneMapping=v.google?T.NoToneMapping:look.toneMapping;v.renderer.toneMappingExposure=look.exposure;
     v.world.backgroundIntensity=look.sky;
   }
   const first=v.drones[0], yaw=first.model.rotation.y;
@@ -754,12 +768,24 @@ function rebuild(v,scene,frame,colors,environment){
     return count(x)<count(best)?x:best;
   });
   v.environment=environment;
-  const dark=environment==="andean";
+  const overlay=environment==="google", dark=environment!=="urban";
   setLighting(v,dark);
+  if(overlay){v.world.background=new T.Color(0xa5b9ca);v.world.fog.density=.003;}
+  if(v.googleConfig!==(overlay?googleSource:null)){
+    v.google?.dispose();v.google=null;
+    v.googleConfig=overlay?googleSource:null;
+    if(overlay){
+      v.redraw=()=>v.lastFrame&&draw(v.canvas,...v.lastFrame);
+      v.google=google.googleView(googleSource.source,googleSource.city,v,
+        ()=>queueMicrotask(()=>document.dispatchEvent(new Event("flightgooglefailure"))),
+        ()=>document.dispatchEvent(new Event("flightgoogleready")));
+    }
+  }
   const {traffic,water,buildings,cables=[]}=dark
-    ? andean.andeanCity(v.city,scene,(parent,x,z,i)=>landingPad(parent,x,z,colors[i%colors.length]))
+    ? andean.andeanCity(v.city,scene,(parent,x,z,i)=>landingPad(parent,x,z,colors[i%colors.length]),{overlay})
     : cityBlock(v.city,scene,colors,v.level!=="low");
-  if(dark)andean.andeanHorizon(v.city,mid);else batchCity(v.city.children[0]);
+  if(environment==="andean")andean.andeanHorizon(v.city,mid);
+  else if(!overlay)batchCity(v.city.children[0]);
   v.traffic=traffic;v.buildings=buildings;v.streetModels=streetModels;
   v.cables=cables.map(({cell,position})=>{
     const ring=proximityRing(v.airborne,.42);
@@ -818,6 +844,7 @@ function draw(canvas,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,length);
     if(!render(v))return false;
     v.target.hidden=false;canvas.hidden=true;
+    v.google?.sync();
     probe(v);
     return true;
   }catch{
@@ -830,6 +857,7 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
   configure(v);
   const environment=environmentSetting();
   if(v.blocks!==scene.static||v.goals!==scene.goals||v.environment!==environment||
+    (environment==="google"&&v.googleConfig!==googleSource)||
     (environment==="urban"&&(v.streetModels!==streetModels||
       (streetModels?.[3]&&v.usesLampModels!==(v.level!=="low")))))rebuild(v,scene,frame,colors,environment);
   const u=fraction*fraction*(3-2*fraction), n=v.size;
@@ -879,10 +907,12 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
   v.target.classList.toggle("flight3d-contact",Boolean(contact));
 }
 function show2D(canvas) {
+  const v=views.get(canvas);
+  if(v?.google){v.google.dispose();v.google=null;v.googleConfig=null;}
   const target=canvas.nextElementSibling;
   if(target?.classList.contains("flight3d"))target.hidden=true;
   canvas.hidden=false;
 }
-window.Vuelo3D={draw,show2D,loadEnvironment,available:canvas=>Boolean(views.get(canvas)),
+window.Vuelo3D={draw,show2D,loadEnvironment,loadGoogle,useGoogle,available:canvas=>Boolean(views.get(canvas)),
   loading:()=>Promise.allSettled([assetsReady,loadStreetModels()]),
   supportsPostprocessing:canvas=>Boolean(views.get(canvas)?.halfFloat)};
