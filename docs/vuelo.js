@@ -265,8 +265,14 @@
     function refresh() {
       update();
       const active=select.value==="3d" && !failed && window.Vuelo3D;
-      if(active && !["cA","cB"].every(id=>window.Vuelo3D.available(document.getElementById(id))) && ready()){
-        unavailable();return;
+      if(active && ready()){
+        const canvases=["cA","cB"].map(id=>document.getElementById(id));
+        if(!canvases.every(window.Vuelo3D.available)){
+          unavailable();return;
+        }
+        const suffix=canvases.every(window.Vuelo3D.supportsPostprocessing) ? "" : " (sin postprocesado)";
+        quality.querySelector('option[value="high"]').textContent="Alta"+suffix;
+        quality.querySelector('option[value="medium"]').textContent="Media"+suffix;
       }
       button.disabled=!active || !ready();
       quality.disabled=button.disabled;

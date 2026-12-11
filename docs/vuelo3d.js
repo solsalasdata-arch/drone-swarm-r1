@@ -305,7 +305,7 @@ function setup(target, canvas){
 }
 function configure(v){
   const current=qualitySetting();
-  const level=!v.halfFloat ? "low" : current==="auto" ? (v.software?"low":v.auto) : current;
+  const level=current==="auto" ? (v.software||!v.halfFloat?"low":v.auto) : current;
   if(v.level===level)return;
   v.level=level;
   const {renderer,canvas,sun,world,camera}=v;
@@ -319,7 +319,7 @@ function configure(v){
     for(const pass of v.composer.passes)pass.dispose();
     v.composer.dispose();v.composer=null;
   }
-  if(level!=="low"){
+  if(level!=="low"&&v.halfFloat){
     const composer=new EffectComposer(renderer);
     composer.addPass(new RenderPass(world,camera));
     if(level==="high"){
@@ -491,4 +491,5 @@ function topView(canvas,top){
   const v=views.get(canvas);
   if(v){v.top=top;cameraMode(v,top);}
 }
-window.Vuelo3D={draw,show2D,topView,available:canvas=>Boolean(views.get(canvas))};
+window.Vuelo3D={draw,show2D,topView,available:canvas=>Boolean(views.get(canvas)),
+  supportsPostprocessing:canvas=>Boolean(views.get(canvas)?.halfFloat)};
