@@ -85,6 +85,26 @@ assert.equal(options['option[value="medium"]'].textContent, 'Media');
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
 
 
+def test_obstacle_glow_uses_rendered_drone_and_obstacle_positions(node):
+    script = """
+const assert = require('node:assert/strict');
+const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const code = source.slice(source.indexOf('function nearObstacle('), source.indexOf('function batchCity('));
+const nearObstacle = new Function(code + '\\nreturn nearObstacle;')();
+const position = {x: 0, z: 0}, drones = [{model: {position}}];
+const cable = {x: 2, z: 0};
+assert.equal(nearObstacle(cable, drones, [false]), false);
+position.x = .5;
+assert.equal(nearObstacle(cable, drones, [false]), true);
+assert.equal(nearObstacle(cable, drones, [true]), false);
+const bird = {x: .5, z: 0};
+assert.equal(nearObstacle(bird, drones, [false]), true);
+bird.z = 2;
+assert.equal(nearObstacle(bird, drones, [false]), false);
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo3d.js")], check=True)
+
+
 def test_chase_excludes_a_landing_drone_only_after_touchdown(node):
     script = """
 const assert = require('node:assert/strict');

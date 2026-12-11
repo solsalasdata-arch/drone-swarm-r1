@@ -419,8 +419,8 @@ function proximityRing(parent,scale){
   ring.rotation.x=-Math.PI/2;ring.visible=false;
   return ring;
 }
-function nearObstacle(cell,frame){
-  return frame.p.some(([x,y],i)=>!frame.r[i]&&Math.abs(x-cell[0])+Math.abs(y-cell[1])<=1);
+function nearObstacle({x,z},drones,landed){
+  return drones.some(({model},i)=>!landed[i]&&Math.hypot(x-model.position.x,z-model.position.z)<=1.5);
 }
 
 function batchCity(group) {
@@ -761,9 +761,9 @@ function rebuild(v,scene,frame,colors,environment){
     : cityBlock(v.city,scene,colors,v.level!=="low");
   if(dark)andean.andeanHorizon(v.city,mid);else batchCity(v.city.children[0]);
   v.traffic=traffic;v.buildings=buildings;v.streetModels=streetModels;
-  v.cables=cables.map(({cell,position})=>{
+  v.cables=cables.map(({position})=>{
     const ring=proximityRing(v.airborne,.42);
-    ring.position.set(position[0],.09,position[2]);return {cell,ring};
+    ring.position.set(position[0],.09,position[2]);return ring;
   });
   v.usesLampModels=v.level!=="low";
   if(water.length&&v.halfFloat){
@@ -867,12 +867,13 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     car.position.set(x,0,mix(from,to,1-Math.abs(progress-1)));
     car.rotation.y=progress<1?0:Math.PI;
   }
-  updateCamera(v,now,frame.r.map((arrived,i)=>arrived&&(prev.r[i]||u>=1)));
-  for(const {cell,ring} of v.cables??[])ring.visible=nearObstacle(cell,frame);
+  const landed=frame.r.map((arrived,i)=>arrived&&(prev.r[i]||u>=1));
+  updateCamera(v,now,landed);
+  for(const ring of v.cables??[])ring.visible=nearObstacle(ring.position,v.drones,landed);
   v.birds.forEach(({model,wings,ring},i)=>{
     const p=frame.d[i],a=prev.d[i]||p,[x,z]=xz(a,p);
     model.position.set(x,1.7+.14*Math.sin(now/210+i),z);
-    if(ring)ring.visible=nearObstacle(p,frame);
+    if(ring)ring.visible=nearObstacle(model.position,v.drones,landed);
     if(a[0]!==p[0]||a[1]!==p[1])model.rotation.y=Math.atan2(a[0]-p[0],p[1]-a[1]);
     wings.forEach((w,j)=>w.rotation.z=Math.sin(now/92+i)*.7*(j?1:-1));
   });
