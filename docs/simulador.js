@@ -30,6 +30,12 @@
     const base = mulberry32(seed * 2654435761 + 12345);
     return [...Array(k)].map(() => mulberry32(Math.floor(base() * 4294967296)));
   }
+  function priority(seed, step, cell) {
+    let x = seed ^ Math.imul(step, 0x9E3779B9) ^ cell;
+    x = Math.imul(x ^ (x >>> 16), 0x85EBCA6B);
+    x = Math.imul(x ^ (x >>> 13), 0xC2B2AE35);
+    return (x ^ (x >>> 16)) >>> 0;
+  }
 
   // ------------------------------------------------------------ escenarios (swarm/scenarios.py)
   const PRESETS = {
@@ -117,6 +123,7 @@
   class World {
     constructor(cfg, seed) {
       this.cfg = cfg; this.n = cfg.n_agents; this.size = cfg.size;
+      this.prioritySeed = seed >>> 0; this.episode = 0;
       [this.rng, this.dynRng, this.lidarRng, this.sensorRng] = spawn(seed, 4);
       this.lidarSeed = Math.floor(this.lidarRng() * 4294967296);
       this.reset();
@@ -191,12 +198,43 @@
       this.sensors = this.pos.map(() => new PositionSensor(c, mulberry32(Math.floor(this.sensorRng() * 4294967296)), mulberry32(Math.floor(this.sensorRng() * 4294967296))));
       this.est = this.pos.map((p, i) => this.sensors[i].reset(p));
       this.errSum = 0; this.errN = 0;
+      this.episode += 1;
     }
     inBounds(p) { return p[0] >= 0 && p[0] < this.size && p[1] >= 0 && p[1] < this.size; }
     dynMask(prev) { const m = new Uint8Array(this.size * this.size); for (const p of prev ? this.prevDyn : this.dyn) m[this.idx(p[0], p[1])] = 1; return m; }
     get allReached() { return this.reached.every(Boolean); }
     get timeout() { return this.t >= this.cfg.max_steps; }
     get done() { return this.allReached || this.timeout; }
+    resolveSeededConflicts(target, collided) {
+      const origins = this.pos.map(p => this.idx(...p));
+      const occupants = new Map(origins.map((p, i) => [p, i]));
+      const moves = new Map(target.map((p, i) => [i, this.idx(...p)]).filter(([i, p]) => p !== origins[i]));
+      const block = (i, collision) => {
+        target[i] = this.pos[i].slice();
+        if (collision) collided[i] = true;
+        moves.delete(i);
+      };
+      const swaps = [...moves].filter(([i, p]) => moves.get(occupants.get(p)) === origins[i]);
+      for (const [i] of swaps) block(i, true);
+      const groups = new Map();
+      for (const [i, p] of moves) {
+        if (!groups.has(p)) groups.set(p, []);
+        groups.get(p).push(i);
+      }
+      const episodeSeed = this.prioritySeed + Math.imul(this.episode - 1, 0x6D2B79F5), waiting = [];
+      for (const [p, contenders] of groups) {
+        if (contenders.length < 2 || (occupants.has(p) && !moves.has(occupants.get(p)))) continue;
+        const rank = i => priority(episodeSeed, this.t, origins[i]);
+        const winner = contenders.reduce((a, b) => rank(a) < rank(b) ? a : b);
+        for (const i of contenders) if (i !== winner) waiting.push(i);
+      }
+      for (const i of waiting) block(i, false);
+      while (true) {
+        const blocked = [...moves].filter(([, p]) => occupants.has(p) && !moves.has(occupants.get(p)));
+        if (!blocked.length) break;
+        for (const [i] of blocked) block(i, true);
+      }
+    }
     step(actions) {
       const c = this.cfg, n = this.n, eq = (a, b) => a[0] === b[0] && a[1] === b[1];
       const exogenous = c.dynamics !== "reactiva-v1", symmetric = c.dynamics === "exogena-v3";
@@ -212,21 +250,20 @@
                  (dyn[this.idx(p[0], p[1])] && (!exogenous || actions[i] !== 0))) collided[i] = true;
         else target[i] = p;
       }
-      for (let r = 0; r < n; r++) {                                      // 2) conflictos entre drones
-        const blocked = [];
+      if (symmetric) this.resolveSeededConflicts(target, collided);     // 2) conflictos entre drones
+      else for (let r = 0; r < n; r++) {
+        let changed = false;
         for (let i = 0; i < n; i++) {
           if (eq(target[i], this.pos[i])) continue;
           for (let j = 0; j < n; j++) {
             if (i === j) continue;
             if (eq(target[i], target[j]) || (eq(target[i], this.pos[j]) && eq(target[j], this.pos[i]))) {
-              blocked.push(i);
-              if (!symmetric) target[i] = this.pos[i].slice();
+              target[i] = this.pos[i].slice(); collided[i] = true; changed = true;
               break;
             }
           }
         }
-        if (!blocked.length) break;
-        for (const i of blocked) { target[i] = this.pos[i].slice(); collided[i] = true; }
+        if (!changed) break;
       }
       this.pos = target;
       this.prevDyn = this.dyn.map(p => p.slice());                       // 3) obstáculos móviles
@@ -266,7 +303,7 @@
         if (eq(this.pos[i], this.goals[i])) { rewards[i] += c.r_goal; this.reached[i] = true; newly[i] = true; }
         this.est[i] = this.sensors[i].step(this.pos[i], [this.pos[i][0] - old[i][0], this.pos[i][1] - old[i][1]]);
       }
-      if (c.sharing > 0 && n > 1) {
+      if (exogenous && c.sharing > 0 && n > 1) {
         const active = rewards.filter((_, i) => !this.reached[i] || newly[i]);
         const mean = active.length ? active.reduce((a, b) => a + b, 0) / active.length : 0;
         for (let i = 0; i < n; i++)

@@ -34,6 +34,14 @@ SYMMETRIC_DYNAMICS = "exogena-v3"
 DYNAMICS = (LEGACY_DYNAMICS, EXOGENOUS_DYNAMICS, SYMMETRIC_DYNAMICS)
 
 
+def _priority(seed, step, cell):
+    # MurmurHash3 finalizer; same unsigned arithmetic as the browser.
+    x = (seed ^ (step * 0x9E3779B9) ^ cell) & 0xFFFFFFFF
+    x = ((x ^ (x >> 16)) * 0x85EBCA6B) & 0xFFFFFFFF
+    x = ((x ^ (x >> 13)) * 0xC2B2AE35) & 0xFFFFFFFF
+    return x ^ (x >> 16)
+
+
 @dataclass
 class RewardConfig:
     step: float = -0.1  # costo por paso (tiempo de misión / energía)
@@ -138,6 +146,8 @@ class GridSwarm:
         los sensores de posición. Así, con la misma semilla, el mundo evoluciona igual sin importar
         cuántas lecturas haga cada método (comparaciones pareadas justas)."""
         ss = np.random.SeedSequence(seed)
+        self.priority_seed = int(ss.entropy) & 0xFFFFFFFF
+        self.episode = 0
         layout, dyn, lidar, sensors = ss.spawn(4)
         self.rng = np.random.default_rng(layout)
         self.dyn_rng = np.random.default_rng(dyn)
@@ -231,6 +241,7 @@ class GridSwarm:
         self.dyn = cells[self.rng.choice(len(cells), size=k, replace=False)].astype(np.int64) if k else np.zeros((0, 2), np.int64)
         self.dyn_heading = self.rng.integers(1, N_ACTIONS, size=len(self.dyn))
         self.prev_dyn = self.dyn.copy()
+        self.episode += 1
         if cfg.dynamics != LEGACY_DYNAMICS:
             self.lidar_episode_seed = int(self.lidar_rng.integers(2**63))
 
@@ -285,9 +296,11 @@ class GridSwarm:
             collided |= ~self.reached & occupied[self.pos[:, 0], self.pos[:, 1]]
 
     def _resolve_conflicts(self, target, collided):
-        symmetric = self.cfg.dynamics == SYMMETRIC_DYNAMICS
+        if self.cfg.dynamics == SYMMETRIC_DYNAMICS:
+            self._resolve_seeded_conflicts(target, collided)
+            return
         for _ in range(self.n):
-            blocked = []
+            changed = False
             for i in range(self.n):
                 if np.array_equal(target[i], self.pos[i]):
                     continue
@@ -297,14 +310,46 @@ class GridSwarm:
                     same_cell = np.array_equal(target[i], target[j])
                     swap = np.array_equal(target[i], self.pos[j]) and np.array_equal(target[j], self.pos[i])
                     if same_cell or swap:
-                        blocked.append(i)
-                        if not symmetric:
-                            target[i] = self.pos[i]
+                        target[i] = self.pos[i]
+                        collided[i] = True
+                        changed = True
                         break
+            if not changed:
+                break
+
+    def _resolve_seeded_conflicts(self, target, collided):
+        origins = [tuple(p) for p in self.pos]
+        occupants = {p: i for i, p in enumerate(origins)}
+        moves = {i: tuple(p) for i, p in enumerate(target) if tuple(p) != origins[i]}
+        swaps = {i for i, p in moves.items() if moves.get(occupants.get(p)) == origins[i]}
+        for i in swaps:
+            target[i] = self.pos[i]
+            collided[i] = True
+            del moves[i]
+
+        groups = {}
+        for i, p in moves.items():
+            groups.setdefault(p, []).append(i)
+        episode_seed = self.priority_seed + (self.episode - 1) * 0x6D2B79F5
+        waiting = []
+        for p, contenders in groups.items():
+            if len(contenders) < 2 or (p in occupants and occupants[p] not in moves):
+                continue
+            winner = min(contenders, key=lambda i: _priority(
+                episode_seed, self.t, int(origins[i][0]) * self.cfg.size + int(origins[i][1])))
+            waiting.extend(i for i in contenders if i != winner)
+        for i in waiting:
+            target[i] = self.pos[i]
+            del moves[i]
+
+        while True:
+            blocked = [i for i, p in moves.items() if p in occupants and occupants[p] not in moves]
             if not blocked:
                 break
-            target[blocked] = self.pos[blocked]
-            collided[blocked] = True
+            for i in blocked:
+                target[i] = self.pos[i]
+                collided[i] = True
+                del moves[i]
 
     def step(self, actions) -> tuple[np.ndarray, dict]:
         cfg, rc = self.cfg, self.cfg.reward
