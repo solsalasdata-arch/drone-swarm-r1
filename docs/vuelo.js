@@ -118,10 +118,6 @@
       g.strokeStyle="#152126"; g.lineWidth=3; g.strokeText(i+1,x,y+c*.34);
       g.fillStyle="#fff"; g.fillText(i+1,x,y+c*.34);
     });
-    g.font="600 12px system-ui"; g.textAlign="left"; g.textBaseline="middle";
-    g.fillStyle="#162329ee"; g.fillRect(10,10,contact ? 215 : 160,25);
-    g.fillStyle=contact ? "#ff9a91" : "#c2e6df";
-    g.fillText(contact ? "CONTACTO REGISTRADO" : "VISTA CENITAL · SIM",19,23);
     if (contact && !frame.hit) {
       g.strokeStyle=`rgba(255,94,83,${.85-.55*u})`; g.lineWidth=4; g.strokeRect(2,2,W-4,W-4);
     }
