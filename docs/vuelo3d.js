@@ -15,6 +15,13 @@ const views = new WeakMap();
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 const mix = (a,b,t) => a+(b-a)*t;
 const noise = (x,z,s=0) => ((x*137+z*67+x*z*17+s*127+s*s*17)%293)/293;
+const flightAltitude=1.91;
+const cameraLooks={
+  chase:{fov:58,near:.1,exposure:.94,sky:.22,toneMapping:T.ACESFilmicToneMapping},
+  orbit:{fov:50,near:.1,exposure:1,sky:.23,toneMapping:T.ACESFilmicToneMapping},
+  top:{fov:50,near:.1,exposure:1.04,sky:.23,toneMapping:T.ACESFilmicToneMapping},
+  fpv:{fov:68,near:.18,exposure:.72,sky:.095,toneMapping:T.AgXToneMapping},
+};
 function material(color, props={}) {
   const m=new T.MeshStandardMaterial({color,...props});
   m.onBeforeCompile=shader=>{
@@ -76,7 +83,7 @@ function pbr(m,name,repeatY=1){
 }
 const facade=[pbr(material(0xa9806e),"brick_wall_001",2),pbr(material(0xa39a92),"concrete_wall_001",2)];
 const asphalt=pbr(material(0x716b68,{roughness:.47,metalness:.15}),"asphalt_02");
-const puddle=material(0x34343c,{roughness:.11,metalness:.42,envMapIntensity:1.7});
+const puddle=material(0x202027,{roughness:.32,metalness:.75,envMapIntensity:.28});
 pbr(paint.sidewalk,"concrete_pavement");
 const environment=new HDRLoader().loadAsync(new URL("sunset_fairway-hdri.hdr",assets)).then(hdr=>{
   hdr.mapping=T.EquirectangularReflectionMapping;return hdr;
@@ -122,6 +129,12 @@ const shadowTexture=texture(64,64,(g)=>{
 const shadowMat=new T.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
 const plane=new T.PlaneGeometry(1,1);
 const waterShape=new T.CircleGeometry(1,18);
+const shore=waterShape.attributes.position;
+for(let i=1;i<shore.count;i++){
+  const angle=Math.atan2(shore.getY(i),shore.getX(i));
+  const scale=.86+.10*Math.sin(angle*3)+.07*Math.cos(angle*5);
+  shore.setXY(i,shore.getX(i)*scale,shore.getY(i)*scale);
+}
 const lightCone=new T.CylinderGeometry(.035,.39,1,16,1,true);
 const beamMaterial=new T.ShaderMaterial({
   transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
@@ -162,14 +175,23 @@ const skyTexture=texture(4,128,(g,w,h)=>{
   gradient.addColorStop(0,"#222338");gradient.addColorStop(.55,"#675270");gradient.addColorStop(1,"#e0a27c");
   g.fillStyle=gradient;g.fillRect(0,0,w,h);
 });
-const skyline=[0x393343,0x47404c,0x55505a].map(c=>new T.MeshBasicMaterial({color:c}));
+const skyline=[0x181721,0x231e29,0x28212b].map(c=>new T.MeshBasicMaterial({color:c}));
+const skylineWindow=new T.MeshBasicMaterial({color:0x987253});
 function outskirts(city,n){
   const mid=(n-1)/2;
   for(let side=0;side<4;side++)for(let i=0;i<n*2;i++){
     const offset=(i-n)*1.16, distance=n*.82+noise(i,side,6)*4;
-    const h=1.4+noise(i,side,9)*5.7;
-    box(city,skyline[side%3],mid+(side%2?offset:(side===0?-distance:distance)),h/2-.6,
-      mid+(side%2?(side===1?-distance:distance):offset),.88,h,.9);
+    const h=1.4+noise(i,side,9)*5.7, width=.52+noise(i,side,7)*.49;
+    const x=mid+(side%2?offset:(side===0?-distance:distance)), z=mid+(side%2?(side===1?-distance:distance):offset);
+    const wall=skyline[(i+side)%skyline.length];
+    box(city,wall,x,h/2-.6,z,width,h,.9);
+    if(i%3===0)box(city,wall,x,h-.42,z,width*.59,.36,.55);
+    for(let row=1;row*.46<h-.22;row++)for(const col of [-1,1]){
+      if(noise(i,row,side*7+col+2)<.84)continue;
+      const y=row*.46-.6;
+      if(side%2)box(city,skylineWindow,x+col*width*.22,y,z+(side===1?.452:-.452),.055,.10,.006);
+      else box(city,skylineWindow,x+(side===0?1:-1)*(width/2+.002),y,z+col*.21,.006,.10,.055);
+    }
   }
 }
 const storefronts=["CAFÉ","TALLER","MERCADO"].map(text=>material(0xffffff,{map:texture(128,32,(g,w,h)=>{
@@ -398,7 +420,7 @@ function setup(target, canvas){
   renderer.shadowMap.autoUpdate=false;
   renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;
   const world=new T.Scene();
-  world.fog=new T.FogExp2(0x81707b,.056);
+  world.fog=new T.FogExp2(0x50414e,.040);
   world.background=skyTexture;
   const camera=new T.PerspectiveCamera(50,canvas.width/canvas.height,.1,120);
   const controls=new OrbitControls(camera,target);
@@ -412,7 +434,7 @@ function setup(target, canvas){
   const v={renderer,world,camera,controls,city,airborne,sun,canvas,target,software,halfFloat,auto:"medium"};
   assetsReady.then(results=>{
     const hdr=results.at(-1);
-    world.background=hdr;world.backgroundIntensity=.29;world.backgroundRotation.y=2.15;
+    world.background=hdr;world.backgroundRotation.y=2.15;
     if(halfFloat){
       world.backgroundBlurriness=.035;
       world.environment=hdr;world.environmentIntensity=.56;world.environmentRotation.y=2.15;
@@ -524,19 +546,21 @@ function updateCamera(v,now){
   const mode=cameraSetting(), changed=v.mode!==mode;
   const n=v.size, mid=(n-1)/2, {camera,controls}=v;
   v.mode=mode;controls.enabled=mode==="orbit"||mode==="top";
-  if(changed){camera.fov=mode==="fpv"?68:mode==="chase"?58:50;camera.updateProjectionMatrix();}
+  if(changed){
+    const look=cameraLooks[mode];
+    camera.fov=look.fov;camera.near=look.near;camera.updateProjectionMatrix();
+    v.renderer.toneMapping=look.toneMapping;v.renderer.toneMappingExposure=look.exposure;
+    v.world.backgroundIntensity=look.sky;
+  }
   const first=v.drones[0], yaw=first.model.rotation.y;
   center.set(0,0,0);
   for(const d of v.drones)center.add(d.model.position);
   center.divideScalar(v.drones.length);
   if(mode==="fpv"){
-    eye.copy(first.model.position);eye.y+=.10;
-    let direction=yaw;
-    for(const turn of [0,Math.PI/2,-Math.PI/2,Math.PI]){
-      const angle=yaw+turn, x=Math.round(eye.x-Math.sin(angle)), y=Math.round(n-1-eye.z+Math.cos(angle));
-      if(x>=0&&x<n&&y>=0&&y<n&&!v.occupied.has(x+":"+y)){direction=angle;break;}
-    }
-    aim.set(eye.x-Math.sin(direction)*3,eye.y-.28,eye.z-Math.cos(direction)*3);
+    eye.copy(first.model.position);
+    eye.y=Math.max(flightAltitude,eye.y)+.11;
+    camera.position.copy(eye);
+    camera.lookAt(aim.set(eye.x-Math.sin(yaw)*3,eye.y-.47,eye.z-Math.cos(yaw)*3));
   }else if(mode==="chase"){
     const farthest=Math.max(...v.drones.map(d=>d.model.position.z));
     eye.set(mix(v.avenue,center.x,.60),Math.max(2.7,center.y+1.25),farthest+Math.max(2.6,n*.19));
@@ -549,7 +573,7 @@ function updateCamera(v,now){
     else camera.position.set(mid+n*.28,n*.76,mid+n*.78);
     controls.update();
   }
-  if(!controls.enabled){
+  if(mode==="chase"){
     const alpha=changed||!v.cameraTime||reducedMotion.matches ? 1 :
       Math.max(.06,1-Math.exp(-Math.max(0,now-v.cameraTime)/135));
     camera.position.lerp(eye,alpha);controls.target.lerp(aim,alpha);
@@ -557,6 +581,7 @@ function updateCamera(v,now){
   }
   v.cameraTime=now;
   first.model.visible=mode!=="fpv";first.marker.visible=mode!=="fpv";
+  if(mode==="fpv"){first.estimate.visible=false;first.estimateLink.visible=false;}
   if(v.bokeh){
     v.bokeh.enabled=mode!=="top";
     v.bokeh.uniforms.focus.value=mode==="fpv"?4:camera.position.distanceTo(center);
@@ -593,7 +618,8 @@ function rebuild(v,scene,frame,colors){
     const [x,z]=water.reduce((a,b)=>Math.abs(b[0]-v.avenue)<Math.abs(a[0]-v.avenue)?b:a);
     const mirror=new Reflector(waterShape,{color:0x706775,textureWidth:256,textureHeight:256,multisample:0});
     const material=mirror.material;
-    material.fragmentShader=material.fragmentShader.replace("blendOverlay( base.rgb, color ), 1.0","blendOverlay( base.rgb, color ), .29");
+    material.fragmentShader=material.fragmentShader.replace("blendOverlay( base.rgb, color ), 1.0",
+      "min(base.rgb * vec3(.24,.23,.27), vec3(.18)), .32");
     material.transparent=true;material.depthWrite=false;
     const reflect=mirror.onBeforeRender;
     mirror.onBeforeRender=function(renderer,scene,...args){
@@ -653,7 +679,7 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
   v.drones.forEach((d,i)=>{
     const [x,z]=xz(prev.p[i],frame.p[i]), path=paths[i], arrived=frame.r[i];
     const a=faceHeading(path,length-2),b=faceHeading(path,length-1), delta=Math.atan2(Math.sin(b-a),Math.cos(b-a));
-    const h=mix(prev.r[i] ? .28 : 1.91,arrived ? .28 : 1.91,u)+(arrived?0:.046*Math.sin(now/173+i));
+    const h=mix(prev.r[i] ? .28 : flightAltitude,arrived ? .28 : flightAltitude,u)+(arrived?0:.046*Math.sin(now/173+i));
     d.model.position.set(x,h,z);
     d.model.rotation.set(0,a+delta*u,Math.sin(u*Math.PI)*delta*.12,"YXZ");
     d.rotors.forEach((r,j)=>r.rotation.y=arrived?j:now*(j%2 ? .048 : -.048));
