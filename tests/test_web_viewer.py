@@ -198,6 +198,95 @@ queueMicrotask(() => {
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
 
 
+def test_google_tiles_recenter_without_recreating_the_renderer(node):
+    script = """
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {pathToFileURL} = require('node:url');
+const docs = process.argv[1];
+(async()=>{
+  const T = await import(pathToFileURL(docs + '/vendor/three.module.min.js'));
+  const origin = new T.Vector3(1000,2000,3000);
+  const ellipsoid = {getEastNorthUpFrame: (_,__,___,matrix) => matrix.makeTranslation(...origin)};
+  class TilesRenderer {
+    constructor(){this.group = new T.Group(); this.manager = {addHandler(){}};}
+    registerPlugin(){} setCamera(){} addEventListener(){} setResolutionFromRenderer(){} update(){} dispose(){}
+  }
+  class Draco {setDecoderPath(){return this;}}
+  class Gltf {setDRACOLoader(){return this;}}
+  global.document = {createElement: () => ({append(){},remove(){}})};
+  global.cancelAnimationFrame = () => {};
+  const code = readFileSync(docs + '/google-tiles.js', 'utf8')
+    .replace(/^import .*;$/gm, '').replaceAll('export ', '').replaceAll('import.meta.url', JSON.stringify('http://localhost/google-tiles.js'));
+  const googleView = new Function('T','TilesRenderer','WGS84_ELLIPSOID','DRACOLoader','GLTFLoader',
+    code + '\\nreturn googleView;')(T,TilesRenderer,ellipsoid,Draco,Gltf);
+  const view = {world:new T.Scene(), camera:new T.PerspectiveCamera(), target:{after(){}}, size:10};
+  const tiles = googleView({}, 'salta', view, () => {}, () => {});
+  const group = view.world.children[0];
+  try {
+    for(const size of [10,16]){
+      view.size = size;
+      tiles.update();
+      const mid = (size-1)/2;
+      assert.equal(view.world.children[0], group);
+      assert(origin.clone().applyMatrix4(group.matrixWorld).distanceTo(new T.Vector3(mid,-.9,mid)) < 1e-9);
+    }
+  } finally {tiles.dispose();}
+})().catch(e => {console.error(e);process.exitCode=1;});
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
+
+
+def test_google_key_setup_falls_back_without_resetting_the_view(node):
+    script = """
+const assert = require('node:assert/strict');
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const opt = {};
+const els = Object.fromEntries(['view','top','flight-notice','flight-quality','flight-camera',
+  'flight-loading','flight-environment','flight-obstacles','flight-google-config','flight-google-status',
+  'flight-google-city','flight-google-key','flight-google-clear'].map(id => [id, {
+    querySelector: () => opt, setAttribute() {},
+  }]));
+global.document = { getElementById: id => els[id], addEventListener() {} };
+global.location = {protocol:'http:', href:'http://localhost/'};
+const storage = new Map();
+global.localStorage = {
+  getItem: name => storage.get(name), setItem: (name,value) => storage.set(name,value),
+  removeItem: name => storage.delete(name),
+};
+const loads = [];
+global.window = {Vuelo3D: {
+  available: () => true, supportsPostprocessing: () => true, useGoogle() {},
+  loadEnvironment: async name => loads.push(name),
+  loadGoogle: async key => {loads.push(key); throw Error('Google Maps: HTTP 403');},
+}};
+require(process.argv[1]);
+(async()=>{
+  window.Vuelo.enable3D(() => {}, () => true);
+  els.view.value = '3d';
+  const env = els['flight-environment'];
+  env.value = 'google'; env.onchange();
+  await tick();
+  assert.deepEqual(loads,['andean']);
+  assert.equal(env.value,'andean');
+  assert.equal(els['flight-google-config'].hidden,false);
+  els['flight-google-key'].value = 'invalid-fixture';
+  els['flight-google-config'].onsubmit({preventDefault(){}});
+  await tick();
+  assert.deepEqual(loads,['andean','invalid-fixture','andean']);
+  assert.match(els['flight-google-status'].textContent,/403.*Metrópolis andina/);
+  assert.equal(els['flight-google-key'].value,'');
+  assert.equal(els.view.value,'3d');
+  assert.equal(storage.size,1);
+  els['flight-google-clear'].onclick();
+  await tick();
+  assert.equal(storage.size,0);
+  assert.equal(env.value,'andean');
+})().catch(e => {console.error(e);process.exitCode=1;});
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
+
+
 def test_andean_city_preserves_grid_and_batches_geometry(node):
     script = """
 const assert = require('node:assert/strict');
@@ -233,6 +322,11 @@ const docs = process.argv[1];
   const batches = root.children.length;
   andeanHorizon(root,4.5);
   assert.equal(root.children.length,batches+5);
+  const overlay = new T.Group();
+  const projected = andeanCity(overlay,scene,()=>{},{overlay:true});
+  assert.equal(projected.buildings.length,0);
+  assert.deepEqual(projected.cables,cables);
+  assert(overlay.children.length < 10);
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)

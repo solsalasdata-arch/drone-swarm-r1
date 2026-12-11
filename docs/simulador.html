@@ -85,7 +85,7 @@
       <button id="restart">Reiniciar</button>
       <label>Vista <select id="view"><option value="3d">Vuelo 3D</option><option value="flight">Vuelo 2D</option><option value="grid">Grilla clásica</option></select></label>
       <button id="top" type="button" aria-pressed="false" disabled>Vista cenital</button>
-      <label>Entorno 3D <select id="flight-environment" disabled><option value="urban">Ciudad urbana</option><option value="andean">Metrópolis andina</option></select></label>
+      <label>Entorno 3D <select id="flight-environment" disabled><option value="urban">Ciudad urbana</option><option value="andean">Metrópolis andina</option><option value="google">Salta real (Google 3D Tiles)</option></select></label>
       <label>Cámara 3D <select id="flight-camera" disabled><option value="chase">Seguimiento</option><option value="orbit">Órbita</option><option value="aerial">Panorámica aérea</option><option value="top">Cenital</option><option value="fpv">FPV · Dron 1</option></select></label>
       <label>Calidad 3D <select id="flight-quality" disabled><option value="auto">Automática</option><option value="high">Alta</option><option value="medium">Media</option><option value="low">Baja</option></select></label>
     </div>
@@ -93,6 +93,15 @@
   </div>
 
   <p id="flight-notice" class="sub" role="status" hidden></p>
+  <form id="flight-google-config" class="flight-google-config" hidden aria-label="Configurar Google 3D Tiles">
+    <label>Ubicación <select id="flight-google-city"><option value="salta">Salta · Plaza 9 de Julio</option><option value="jujuy">San Salvador de Jujuy</option></select></label>
+    <label>Pegá tu API key de Google Maps Platform (Map Tiles API)
+      <input id="flight-google-key" type="password" autocomplete="off" spellcheck="false">
+    </label>
+    <button type="submit">Guardar y mostrar</button>
+    <button id="flight-google-clear" type="button">Borrar key</button>
+  </form>
+  <p id="flight-google-status" class="sub" role="status" hidden></p>
   <p id="flight-obstacles" class="sub" hidden>Cables y aves representan obstáculos reales de la simulación: celdas fijas aisladas y obstáculos móviles. El brillo indica proximidad, no una medición del LIDAR. En los paneles neuronales, la política entrenada elige las acciones de los drones.</p>
   <p id="flight-loading" class="sub" role="status" hidden>Cargando recursos de Vuelo 3D…</p>
   <div class="views">

@@ -21,3 +21,8 @@ Metrópolis andina is an original procedural scene inspired by Salta's
 architecture and the colored hills of Jujuy, including the Purmamarca
 landscape. It does not reproduce a real map or use third-party models,
 textures, or reference images.
+
+Salta real uses live Photorealistic 3D Tiles from Google Maps Platform, with
+the unmodified Google Maps attribution logo from the
+[official attribution assets](https://developers.google.com/maps/documentation/tile/policies#logo).
+Tile copyright notices are displayed per view. The tiles are not vendored.
