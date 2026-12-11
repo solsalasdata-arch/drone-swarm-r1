@@ -32,6 +32,24 @@ def test_manifest_and_explicit_partial_matrix(tmp_path, monkeypatch):
     assert json.loads((out / "manifest.json").read_text()) == manifest
 
 
+@pytest.mark.parametrize("has_git_metadata", [False, True])
+def test_manifest_without_git_metadata(tmp_path, monkeypatch, has_git_metadata):
+    monkeypatch.setattr(evaluate, "ROOT", str(tmp_path))
+    if has_git_metadata:
+        (tmp_path / ".git").mkdir()
+
+    def missing_git(*args, **kwargs):
+        assert has_git_metadata, "an archive should not invoke Git"
+        raise FileNotFoundError("git")
+
+    monkeypatch.setattr(evaluate.subprocess, "check_output", missing_git)
+    out = tmp_path / "run"
+    evaluate.create_run(out, "evaluate", {}, {}, [], [10000], False)
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert manifest["commit"] is None and manifest["dirty"] is None
+    assert manifest["episode_seeds"] == [10000]
+
+
 def test_pairing_and_holm_for_constant_differences():
     df = pd.DataFrame([
         {"escenario": "dinamico", "metodo": m, "semilla_episodio": s, "exito": 1,

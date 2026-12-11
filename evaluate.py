@@ -195,7 +195,14 @@ def create_run(out_dir, command, configs, matrix, missing, seeds, partial):
         hashes[ck] = sha.hexdigest()
 
     def git(*args):
-        return subprocess.check_output(["git", *args], cwd=ROOT, text=True).strip()
+        try:
+            return subprocess.check_output(["git", *args], cwd=ROOT, text=True,
+                                           stderr=subprocess.DEVNULL).strip()
+        except (FileNotFoundError, subprocess.CalledProcessError):
+            return None
+
+    commit = git("rev-parse", "HEAD") if (Path(ROOT) / ".git").exists() else None
+    status = git("status", "--porcelain") if commit is not None else None
 
     if out_dir is None:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
@@ -208,8 +215,8 @@ def create_run(out_dir, command, configs, matrix, missing, seeds, partial):
         "schema": 1,
         "status": "running",
         "command": command,
-        "commit": git("rev-parse", "HEAD"),
-        "dirty": bool(git("status", "--porcelain")),
+        "commit": commit,
+        "dirty": bool(status) if status is not None else None,
         "versions": {"python": platform.python_version(),
                      **{p: version(p) for p in ("numpy", "pandas", "scipy", "torch", "gymnasium",
                                                 "stable-baselines3", "matplotlib")}},
