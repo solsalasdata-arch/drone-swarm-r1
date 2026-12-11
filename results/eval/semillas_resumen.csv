@@ -13,3 +13,6 @@ ppo_mapa_dinamico,no_visto_rapido,3,0.9933,0.0058,0.85,0.1539,15.2133,0.3946
 mappo_mapa_colaborativo,colaborativo,3,0.9467,0.0058,0.8733,0.335,34.6467,1.2505
 mappo_mapa_colaborativo,show_luces,3,0.7967,0.0115,1.3967,0.4002,43.6667,1.8508
 mappo_mapa_colaborativo,no_visto_enjambre,3,0.8067,0.0252,1.4033,0.2309,41.5667,2.1371
+ippo_colaborativo,colaborativo,3,0.8367,0.0321,1.1767,0.295,38.77,1.9919
+ippo_colaborativo,show_luces,3,0.6833,0.0666,1.9733,0.1815,47.2133,0.5331
+ippo_colaborativo,no_visto_enjambre,3,0.71,0.03,2.8067,0.5034,45.86,2.1703

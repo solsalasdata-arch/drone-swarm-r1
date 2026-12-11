@@ -76,6 +76,7 @@
       <label>Panel izquierdo <select id="mA"></select></label>
       <label>Panel derecho <select id="mB"></select></label>
       <label>Semilla <input id="seed" type="number" min="0" value="1"></label>
+      <label>Dinámica <select id="dynamics"><option value="reactiva-v1">Reactiva histórica (v1)</option><option value="exogena-v2">Exógena (v2)</option><option value="exogena-v3">Exógena con conflictos simétricos (v3)</option></select></label>
       <button id="newmap">Otro mapa</button>
       <label>Velocidad <input id="speed" type="range" min="1" max="30" value="6"></label>
       <button id="play" class="primary">Pausa</button>
@@ -117,7 +118,7 @@ const COLORS = ["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a
 const $ = id => document.getElementById(id);
 const POL = window.POLICIES || [];
 const NUM = ["size","n_agents","n_static","n_dynamic","move_prob","turn_prob","max_steps","gps_sigma","lidar_flip"];
-const SEL = ["layout","formation","start_zone","sensor"];
+const SEL = ["layout","formation","start_zone","sensor","dynamics"];
 const PRESET_LABELS = { estatico:"Estático (1 dron)", dinamico:"Dinámico (1 dron)", ruido_gps:"GPS ruidoso (1 dron)", ruido_kalman:"GPS ruidoso + Kalman (1 dron)",
   no_visto_grande:"No visto: grande (1 dron)", no_visto_muros:"No visto: muros (1 dron)", no_visto_rapido:"No visto: rápido (1 dron)",
   colaborativo:"Colaborativo (4 drones)", show_luces:"Show de luces (6 drones)", no_visto_enjambre:"No visto: enjambre (4 drones)" };

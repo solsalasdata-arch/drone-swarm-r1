@@ -10,7 +10,7 @@ O solo la evaluación, con los modelos ya entrenados de `models/`:
 
 ```bash
 python evaluate.py                         # corrida aislada en runs/eval/
-python evaluate_seeds.py --allow-partial    # IPPO s1 y s2 aún no están publicados
+python evaluate_seeds.py --dynamics reactiva-v1  # comparación publicada de semillas
 ```
 
 **Protocolo histórico.** 100 episodios por escenario y método, emparejados por semilla inicial (10000 a 10099). El mapa, las metas y los sorteos se emparejan, pero los obstáculos rebotan al encontrar un dron: las trayectorias pueden divergir según las acciones. Los intervalos de la tabla general son nominales (95%, ±1,96·σ/√n). Las políticas DRL se ejecutan de forma estocástica con la semilla de muestreo fijada por episodio.
@@ -179,7 +179,7 @@ Para los tres escenarios de un dron con mapa, 100/100 da IC binomial exacto 95% 
 
 ## 3. Variabilidad entre semillas de entrenamiento
 
-Tres entrenamientos independientes de cada variante de la tabla (semillas 0, 1 y 2), 100 episodios cada uno (`results/eval/semillas_resumen.csv`). IPPO solo se publicó con semilla 0. `reproducir.sh` ahora programa IPPO y MAPPO con semillas 0–2 y el mismo presupuesto de 800.000 pasos; la comparación estática PPO ± mapa usa ambos modelos entrenados en dinámico, a diferencia de la tabla histórica.
+Tres entrenamientos independientes de cada variante de la tabla (semillas 0, 1 y 2), 100 episodios por checkpoint y escenario (`results/eval/semillas_resumen.csv`). IPPO s1/s2 se entrenaron con los parámetros de `reproducir.sh` (presupuesto de 800.000 pasos de entorno, igual que MAPPO; el último rollout termina en 800.768). Las filas nuevas de IPPO se calcularon con una corrida completa de `evaluate_seeds.py --dynamics reactiva-v1` (5.700 episodios), que también reprodujo las otras filas publicadas sin reemplazarlas.
 
 | Modelo | Escenario | Éxito (media ± desvío) | Colisiones | Tiempo |
 |---|---|---|---|---|
@@ -197,6 +197,9 @@ Tres entrenamientos independientes de cada variante de la tabla (semillas 0, 1 y
 | MAPPO + mapa colaborativo | colaborativo | 94,7% ± 0,6 | 0,87 ± 0,34 | 34,6 ± 1,3 |
 | MAPPO + mapa colaborativo | show_luces (transferido) | 79,7% ± 1,2 | 1,40 ± 0,40 | 43,7 ± 1,9 |
 | MAPPO + mapa colaborativo | no_visto_enjambre | 80,7% ± 2,5 | 1,40 ± 0,23 | 41,6 ± 2,1 |
+| IPPO colaborativo | colaborativo | 83,7% ± 3,2 | 1,18 ± 0,30 | 38,8 ± 2,0 |
+| IPPO colaborativo | show_luces (transferido) | 68,3% ± 6,7 | 1,97 ± 0,18 | 47,2 ± 0,5 |
+| IPPO colaborativo | no_visto_enjambre | 71,0% ± 3,0 | 2,81 ± 0,50 | 45,9 ± 2,2 |
 
 La variante con mapa también es más estable entre semillas (desvíos de éxito de 0 a 2,5 puntos, contra 0,6 a 7,5 sin mapa).
 
@@ -204,7 +207,7 @@ La variante con mapa también es más estable entre semillas (desvíos de éxito
 
 ## 4. Ablaciones
 
-**Crítico centralizado (MAPPO) vs crítico local (IPPO).** En la semilla 0, IPPO logró 80% en colaborativo contra 78% de MAPPO, 74% contra 71% en el escenario no visto, y 76% contra 45% al transferirse al show de luces. Sin IPPO en las otras semillas, estas diferencias son descriptivas: no establecen una ventaja o desventaja del crítico centralizado.
+**Crítico centralizado (MAPPO) vs crítico local (IPPO).** Con tres semillas y sin pista de mapa, IPPO obtuvo 83,7% frente a 82,0% en colaborativo, 71,0% frente a 70,3% en el enjambre no visto y 68,3% frente a 53,7% al transferirse al show de luces. IPPO registró más colisiones medias en los tres escenarios. Son comparaciones descriptivas con tres entrenamientos por variante; no establecen una ventaja general de ninguno de los críticos.
 
 **Información global del mapa (pista BFS).** En los checkpoints históricos destacan los aumentos de 72% a 100% en muros (p Holm ≈ 0,000001), de 87% a 100% en la grilla grande y de 78% a 95% en colaborativo. El salto de 71% a 83% en enjambre no visto no se sostiene tras ajuste. En el show de luces el cambio de 74% a 77% con entrenamiento propio no demuestra equivalencia; al transferir desde colaborativo se observa 45% a 79%. En dinámico la duración hasta éxito o corte baja de 16,0 a 11,8 pasos para esos checkpoints.
 
