@@ -337,8 +337,8 @@ class GridSwarm:
                 continue
             winner = min(contenders, key=lambda i: _priority(
                 episode_seed, self.t, int(origins[i][0]) * self.cfg.size + int(origins[i][1])))
-            waiting.extend(i for i in contenders if i != winner)
-        for i in waiting:
+            waiting.extend((i, p) for i in contenders if i != winner)
+        for i, _ in waiting:
             target[i] = self.pos[i]
             del moves[i]
 
@@ -350,6 +350,9 @@ class GridSwarm:
                 target[i] = self.pos[i]
                 collided[i] = True
                 del moves[i]
+        for i, p in waiting:
+            if p in occupants and occupants[p] not in moves:
+                collided[i] = True
 
     def step(self, actions) -> tuple[np.ndarray, dict]:
         cfg, rc = self.cfg, self.cfg.reward

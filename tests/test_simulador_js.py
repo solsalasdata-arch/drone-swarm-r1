@@ -107,6 +107,7 @@ def test_js_matches_python(tmp_path, node):
         ([[1, 2], [2, 2]], [4, 3], [True, True]),
         ([[1, 2], [2, 2], [3, 2]], [4, 4, 0], [True, True, False]),
         ([[1, 2], [2, 2], [3, 2]], [4, 4, 4], [False, False, False]),
+        ([[1, 2], [3, 2], [2, 2], [2, 3]], [4, 3, 1, 0], [True, True, True, False]),
     ]
     for dynamics in DYNAMICS:
         contested = []

@@ -226,14 +226,16 @@
         if (contenders.length < 2 || (occupants.has(p) && !moves.has(occupants.get(p)))) continue;
         const rank = i => priority(episodeSeed, this.t, origins[i]);
         const winner = contenders.reduce((a, b) => rank(a) < rank(b) ? a : b);
-        for (const i of contenders) if (i !== winner) waiting.push(i);
+        for (const i of contenders) if (i !== winner) waiting.push([i, p]);
       }
-      for (const i of waiting) block(i, false);
+      for (const [i] of waiting) block(i, false);
       while (true) {
         const blocked = [...moves].filter(([, p]) => occupants.has(p) && !moves.has(occupants.get(p)));
         if (!blocked.length) break;
         for (const [i] of blocked) block(i, true);
       }
+      for (const [i, p] of waiting)
+        if (occupants.has(p) && !moves.has(occupants.get(p))) collided[i] = true;
     }
     step(actions) {
       const c = this.cfg, n = this.n, eq = (a, b) => a[0] === b[0] && a[1] === b[1];
