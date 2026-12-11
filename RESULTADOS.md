@@ -1,6 +1,6 @@
 # Resultados experimentales (reproducibles)
 
-Todos los números de este documento salen del código de este repositorio. Para regenerarlos desde cero (reentrenar todo y evaluar, entre 1 y 2 h en 4 núcleos de CPU):
+Los números publicados proceden de los CSV históricos de `results/eval/` (`reactiva-v1`); no se reemplazaron con la nueva dinámica experimental. Para reentrenar y ejecutar el protocolo actualizado (entre 1 y 2 h en 4 núcleos de CPU):
 
 ```bash
 ./reproducir.sh
@@ -9,11 +9,15 @@ Todos los números de este documento salen del código de este repositorio. Para
 O solo la evaluación, con los modelos ya entrenados de `models/`:
 
 ```bash
-python evaluate.py          # results/eval/resumen.csv, pruebas_estadisticas.csv, episodios.csv
-python evaluate_seeds.py    # results/eval/semillas_resumen.csv
+python evaluate.py                         # corrida aislada en runs/eval/
+python evaluate_seeds.py --allow-partial    # IPPO s1 y s2 aún no están publicados
 ```
 
-**Protocolo.** 100 episodios por escenario y por método, con las mismas 100 semillas de evaluación (10000 a 10099) para todos los métodos. Ninguna de esas semillas se usó en el entrenamiento. Cada semilla fija el mapa, las metas, el movimiento de los obstáculos y el ruido de cada sensor con generadores aleatorios separados, así que todos los métodos enfrentan exactamente el mismo mundo y las comparaciones son **pareadas**: t de Student pareada para colisiones y tiempo de misión, y McNemar exacta para el éxito, con α = 0,05. Los intervalos de la tabla general son de 95% (±1,96·σ/√n). Las políticas DRL se ejecutan de forma estocástica, como se entrenaron, con la semilla de muestreo fijada por episodio.
+**Protocolo histórico.** 100 episodios por escenario y método, emparejados por semilla inicial (10000 a 10099). El mapa, las metas y los sorteos se emparejan, pero los obstáculos rebotan al encontrar un dron: las trayectorias pueden divergir según las acciones. Los intervalos de la tabla general son nominales (95%, ±1,96·σ/√n). Las políticas DRL se ejecutan de forma estocástica con la semilla de muestreo fijada por episodio.
+
+**Protocolo actualizado.** `exogena-v2` usa las mismas trayectorias de obstáculos por escenario y semilla, sin consultar posiciones ni acciones de los drones. Si un obstáculo termina el paso en la celda de un dron activo, se registra contacto sin alterar la trayectoria ni la posición del dron; puede haber solapamiento temporal y el contacto se vuelve a contar si persiste en el siguiente paso. El LIDAR usa ruido por episodio, paso y dron, independiente del orden de lectura. `--dynamics reactiva-v1` conserva el simulador anterior y no restablece el catálogo histórico de modelos. Entrenamiento, Pygame y los visores mantienen la dinámica histórica; la corrida v2 mide transferencia de checkpoints.
+
+Cada corrida guarda versiones, commit, estado del árbol, configuraciones, semillas y hashes SHA-256 en `manifest.json`. Los CSV registran semilla y checkpoint por episodio. `--allow-partial` permite un subconjunto o checkpoints ausentes, los declara en el manifiesto y nunca mezcla resultados existentes. El resumen separa éxito (con IC binomial exacto), duración hasta el éxito o corte y tiempo de los casos exitosos.
 
 **Presupuesto de entrenamiento** (CPU, sin GPU): PPO 1.000.000 de pasos por modelo (~8 min); MAPPO / IPPO 800.000 pasos de entorno (~13 a 20 min, 4 a 6 drones).
 
@@ -22,7 +26,7 @@ python evaluate_seeds.py    # results/eval/semillas_resumen.csv
 - **MAPPO**: enjambre, actor compartido con observación local y crítico centralizado con el estado global (CTDE).
 - **IPPO**: igual que MAPPO pero con crítico local (ablación: mide cuánto aporta el crítico centralizado).
 - **PPO + mapa / MAPPO + mapa**: las mismas redes, con 4 entradas más en la observación: para cada dirección (arriba, abajo, izquierda, derecha), cuánto cambia la distancia BFS a la meta sobre el mapa **estático** conocido (recortada a [−1, 1]; +1 si la dirección está bloqueada). Se calcula desde la posición estimada (con ruido, si el GPS es ruidoso) y no incluye obstáculos móviles ni otros drones: equivale a un plano de vuelo precargado, que el agente puede seguir o no. Los modelos con mapa se entrenan igual que los otros (`--mapa` en `train.py` y `train_mappo.py`).
-- **A\* reactivo**: replanifica en cada paso con la posición actual de obstáculos móviles y otros drones. Es una línea base fuerte.
+- **A\* reactivo (estado global privilegiado, `astar`)**: usa mapa estático y posiciones reales de los obstáculos móviles y otros drones, aun con sensores ruidosos. Usa su propia posición estimada y planifica por dron, no rutas conjuntas. No es un control de igual observación para DRL local.
 - **A\* plan fijo**: calcula una sola ruta al despegar con el mapa estático y la sigue sin volver a buscar, como un plan de vuelo precargado. Si el GPS ruidoso lo saca de la ruta, vuelve a ella por pasos libres de obstáculos fijos, sin retroceder en el avance. Es la línea base "heurística determinista" más cercana a la que describe la tesis.
 
 > Importante: es una simulación de grilla 2D, no AirSim. Las cifras no se pueden comparar uno a uno con la Tabla 7.4 de la tesis; sirven para validar las hipótesis con un experimento reproducible.
@@ -91,9 +95,14 @@ En show_luces, la fila "IPPO" es el modelo IPPO entrenado en 'colaborativo' y ap
 
 ## 2. Hipótesis
 
-Todas las pruebas son pareadas sobre los mismos 100 episodios (`results/eval/pruebas_estadisticas.csv`).
+Las tablas conservan los p **nominales** del CSV histórico. El reanálisis exploratorio usa los episodios publicados, t pareada para diferencias medias (prueba exacta de signos para diferencias constantes no nulas), McNemar exacta para éxito y, para H1, un contraste unilateral de `colisiones_DRL − 0,7 × colisiones_A*` cuando la media base es positiva y el contraste es calculable. Los p ajustados de H1/H2 y del contraste pareado de H4 aplican Holm a los 229 contrastes finitos de ese reanálisis; los IC de diferencia son nominales, no simultáneos. La corrección no convierte un reanálisis retrospectivo en validación confirmatoria.
 
-### H1: el DRL reduce las colisiones al menos un 30% frente a métodos heurísticos → **se cumple frente a A\* con plan fijo en todos los escenarios; frente a A\* reactivo, con sensores ruidosos, con muros y en el show de luces**
+```bash
+mkdir -p runs
+python -c "import pandas as pd; from evaluate import statistics; statistics(pd.read_csv('results/eval/episodios.csv'), historical=True).to_csv('runs/contrastes_historicos.csv', index=False)"
+```
+
+### H1: el DRL reduce las colisiones al menos un 30% → **hay evidencia en contrastes específicos, no en todos los escenarios**
 
 | Comparación | Colisiones DRL | Colisiones A\* | Cambio | p (t pareada) |
 |---|---|---|---|---|
@@ -122,9 +131,9 @@ Con la variante con mapa (mismos 100 episodios):
 | colaborativo, vs A\* reactivo | 0,51 | 1,45 | −65% | 0,052 (no significativo) |
 | dinamico / grande / rapido, vs A\* reactivo | 0,22 / 0,46 / 0,68 | 0,29 / 1,00 / 1,61 | −24% / −54% / −58% | 0,21 / 0,20 / 0,09 (no significativos) |
 
-Con mapa, el DRL ya no es peor que A\* reactivo en ningún escenario en colisiones.
+Contra el plan fijo, PPO sin mapa empeoró en la grilla grande (7,51 frente a 5,50) y en estático 0 frente a 0 no permite calcular una reducción porcentual. Ejemplos que sí respaldan el umbral del 30% tras Holm: PPO con mapa contra el plan fijo en dinámico (p ajustado ≈ 0,000094; IC 95% de la diferencia absoluta: [−5,72; −2,58]) y contra A* reactivo con GPS ruidoso (p ajustado < 0,001). La ausencia de diferencia significativa no establece equivalencia.
 
-### H2: el DRL reduce el tiempo de misión → **se cumple parcialmente: con un dron y la variante con mapa, frente a A\* con plan fijo y frente a A\* reactivo con GPS ruidoso; en enjambre, no**
+### H2: el DRL reduce el tiempo de misión → **no hay una reducción general**
 
 Sin mapa, A\* reactivo es más rápido en casi todos los escenarios (dinámico 10,6 vs 16,0 pasos; colaborativo 17,2 vs 40,8) y PPO solo le gana a A\* con plan fijo con GPS ruidoso (22,0 vs 26,3, −16%, p = 0,012).
 
@@ -141,16 +150,20 @@ La información del mapa estático corrige el principal motivo de lentitud (los 
 
 En el enjambre, MAPPO + mapa baja el tiempo frente a MAPPO (colaborativo 40,8 → 36,0, −12%, p = 0,004) pero sigue siendo unas 2 veces más lento que A\* reactivo (17,2 pasos). Frente a A\* con plan fijo solo es más rápido en el enjambre no visto (41,0 vs 54,2, −24%, p < 0,001); en colaborativo la diferencia no es significativa y en el show es 19% más lento. Los drones DRL ceden el paso y esperan, lo que reduce choques pero alarga la misión.
 
-### H3: la fusión de sensores con Kalman da robustez frente al ruido → **se cumple para los planificadores A\*; el DRL es robusto con o sin Kalman**
+La columna histórica `tiempo_mision` mide duración hasta éxito o corte, no tiempo de misión completada. En GPS ruidoso, PPO con mapa vs. A* reactivo tuvo 99% vs. 97% de éxito; la diferencia hasta éxito o corte fue −5,17 pasos (IC 95% [−7,99; −2,35], p Holm = 0,0533). En los 96 pares en que ambos tuvieron éxito, la diferencia fue −4,52 pasos. En colaborativo, MAPPO con mapa vs. A* reactivo tuvo 95% vs. 97% de éxito y fue 18,68 pasos más lento en los 92 pares con doble éxito. Este subconjunto seleccionado por resultado es descriptivo.
+
+### H3: la fusión de sensores con Kalman da robustez frente al ruido → **se observa una mejora para A*, no se aísla el efecto en PPO**
 
 Con el mismo ruido de GPS en ambos casos (misma secuencia aleatoria):
 - Error medio de posición: 1,24 celdas con GPS crudo → 0,47–0,51 con Kalman (−60%).
 - A\* reactivo: colisiones 6,48 → 2,82 (−56%), tiempo 23,3 → 13,7 pasos (−41%) y éxito 97% → 100%.
-- PPO: 97% de éxito en ambos casos y colisiones similares (1,13 vs 1,35). La política aprende a compensar el ruido usando la ventana local del LIDAR, que es relativa al dron.
-- PPO + mapa: la pista del mapa se calcula desde la posición estimada, así que el filtro sí le sirve: colisiones 0,74 → 0,53 y tiempo 18,2 → 14,7 pasos, con 99% → 100% de éxito.
+- PPO: 97% de éxito en ambos casos y colisiones similares (1,13 vs 1,35).
+- PPO + mapa: la pista se calcula desde la posición estimada; con el checkpoint entrenado con Kalman se observan colisiones 0,74 → 0,53 y tiempo 18,2 → 14,7 pasos, con 99% → 100% de éxito.
 - A\* con plan fijo también mejora con Kalman, sobre todo en tiempo: éxito 96% → 98%, colisiones 6,80 → 6,16 y tiempo 26,3 → 17,1 pasos (−35%).
 
-### H4: más de 80% de éxito en escenarios no vistos → **sin mapa, 2 de 5; con mapa, 4 de 5 (el quinto queda en 79%)**
+Los PPO históricos con GPS crudo y Kalman son checkpoints entrenados por separado. La nueva matriz cruza cada checkpoint con ambos sensores; permite comparar el cambio de sensor manteniendo el modelo fijo.
+
+### H4: más de 80% de éxito en escenarios no vistos → **4 de 5 estimaciones con mapa superan 80%; el resultado del enjambre no es concluyente**
 
 | Escenario no visto | Modelo (entrenado en) | Sin mapa | Con mapa | Con mapa, media en 3 semillas | ¿> 80% con mapa? |
 |---|---|---|---|---|---|
@@ -160,13 +173,13 @@ Con el mismo ruido de GPS en ambos casos (misma secuencia aleatoria):
 | no_visto_enjambre (formación en cuadrado, más obstáculos) | MAPPO (colaborativo) | 71% | 83% | 80,7% | Sí |
 | show_luces (6 drones, formación V) | MAPPO (colaborativo) | 45% | 79% | 79,7% | No (en el límite) |
 
-Sin mapa, la política solo ve su ventana de 7×7 y no planifica a largo plazo: los muros largos generan callejones sin salida que A\* resuelve porque conoce el mapa completo. Con la pista del mapa estático, un dron generaliza a todos los escenarios no vistos; en el enjambre, lo que queda de error se debe a la coordinación entre drones (bloqueos mutuos cerca de las metas), que la pista no resuelve. En el enjambre no visto, el aumento de 71% a 83% queda en el límite de la significación (McNemar p = 0,050 frente a MAPPO sin mapa, 22 contra 10 episodios discordantes).
+Para los tres escenarios de un dron con mapa, 100/100 da IC binomial exacto 95% [96,4%; 100%] y p ajustado ≈ 1,02×10⁻⁹ en la familia separada de cinco pruebas unilaterales contra 80% para modelos con mapa de semilla 0. Los IC del enjambre no visto [74,2%; 89,8%] y del show transferido [69,7%; 86,5%] incluyen 80% (p Holm 0,542 y 0,654). Estos IC miden variación por episodio para checkpoints fijos, no incertidumbre entre entrenamientos. El salto de 71% a 83% en enjambre no visto tiene p McNemar nominal 0,05010 y ajustado 1,00.
 
 ---
 
 ## 3. Variabilidad entre semillas de entrenamiento
 
-Tres entrenamientos independientes de cada modelo (semillas 0, 1 y 2), 100 episodios cada uno (`results/eval/semillas_resumen.csv`):
+Tres entrenamientos independientes de cada variante de la tabla (semillas 0, 1 y 2), 100 episodios cada uno (`results/eval/semillas_resumen.csv`). IPPO solo se publicó con semilla 0. `reproducir.sh` ahora programa IPPO y MAPPO con semillas 0–2 y el mismo presupuesto de 800.000 pasos; la comparación estática PPO ± mapa usa ambos modelos entrenados en dinámico, a diferencia de la tabla histórica.
 
 | Modelo | Escenario | Éxito (media ± desvío) | Colisiones | Tiempo |
 |---|---|---|---|---|
@@ -191,9 +204,9 @@ La variante con mapa también es más estable entre semillas (desvíos de éxito
 
 ## 4. Ablaciones
 
-**Crítico centralizado (MAPPO) vs crítico local (IPPO).** Con este presupuesto, el crítico centralizado no mostró ventaja: IPPO logró 80% en colaborativo contra 78% de MAPPO, 74% contra 71% en el escenario no visto, y 76% contra 45% al transferirse al show de luces. Las diferencias en los escenarios de entrenamiento están dentro de la variabilidad entre semillas. Coincide con lo reportado por de Witt et al. (2020) y Yu et al. (2022), donde IPPO resulta competitivo en tareas cooperativas sencillas.
+**Crítico centralizado (MAPPO) vs crítico local (IPPO).** En la semilla 0, IPPO logró 80% en colaborativo contra 78% de MAPPO, 74% contra 71% en el escenario no visto, y 76% contra 45% al transferirse al show de luces. Sin IPPO en las otras semillas, estas diferencias son descriptivas: no establecen una ventaja o desventaja del crítico centralizado.
 
-**Información global del mapa (pista BFS).** Es la mejora que más aporta. Comparación pareada contra el mismo método sin mapa (100 episodios): éxito en no_visto_muros 72% → 100% (McNemar p < 0,001), no_visto_grande 87% → 100% (p < 0,001), colaborativo 78% → 95% (p < 0,001), no_visto_enjambre 71% → 83% (p = 0,050, en el límite); tiempo en dinámico 16,0 → 11,8 pasos (−26%, p < 0,001). En el show de luces con su propio entrenamiento no cambia (74% → 77%, n.s.), pero transferido desde colaborativo pasa de 45% a 79% (McNemar p < 0,001). El costo por decisión no cambia (~0,5–0,75 ms), porque la pista se calcula con un BFS por episodio y una consulta por paso.
+**Información global del mapa (pista BFS).** En los checkpoints históricos destacan los aumentos de 72% a 100% en muros (p Holm ≈ 0,000001), de 87% a 100% en la grilla grande y de 78% a 95% en colaborativo. El salto de 71% a 83% en enjambre no visto no se sostiene tras ajuste. En el show de luces el cambio de 74% a 77% con entrenamiento propio no demuestra equivalencia; al transferir desde colaborativo se observa 45% a 79%. En dinámico la duración hasta éxito o corte baja de 16,0 a 11,8 pasos para esos checkpoints.
 
 **Memoria de celdas visitadas.** Agregar a la observación una capa con las celdas que el dron ya visitó mejoró la generalización. Esta comparación se midió con una versión anterior del simulador (antes de separar los generadores aleatorios), con el mismo protocolo de 100 episodios:
 
@@ -214,13 +227,13 @@ La variante con mapa también es más estable entre semillas (desvíos de éxito
 | Éxito del 92% | 97–99% con un dron (100% con mapa); 78–80% en enjambre de 4 (95% con mapa); 74–77% en el show de 6 | Con un dron y en el enjambre con mapa se supera; en el show queda por debajo |
 | Colisiones −81% (4,2 → 0,8) | −78% a −99% vs A\* plan fijo; −52% a −83% vs A\* reactivo con ruido o en el show; sin diferencia significativa vs A\* reactivo en dinámico y colaborativo | Se reproduce frente al heurístico con plan fijo |
 | Tiempo de misión −22% vs A\* | Con mapa y un dron: −14% a −31% vs A\* plan fijo (3 escenarios) y −22% vs A\* reactivo con GPS ruidoso; en el resto, igual o más lento; el enjambre es ~2 veces más lento que A\* reactivo | Se reproduce solo con un dron |
-| 85% de eficacia en escenario no visto | Sin mapa: 96%, 87%, 72%, 71%, 45%. Con mapa: 100%, 100%, 100%, 83%, 79% | Con mapa se reproduce en 4 de 5 |
+| 85% de eficacia en escenario no visto | Sin mapa: 96%, 87%, 72%, 71%, 45%. Con mapa: 100%, 100%, 100%, 83%, 79% | Con mapa, tres estimaciones superan el 85%; no equivale a validar en AirSim |
 | Planificación 45 → 18 ms | PPO ~0,5–0,75 ms/decisión (MAPPO ~0,1 ms), A\* 0,03–0,2 ms en grillas de 10 a 16 celdas | En grillas pequeñas A\* es más rápido; el costo de A\* crece con el tamaño del mapa y el de la red no |
 
 ## 6. Limitaciones
 
 - Grilla 2D discreta en vez de simulación 3D (AirSim queda como trabajo futuro).
 - Sin la pista del mapa, la política solo ve una ventana local de 7×7 y falla en laberintos y muros largos. La variante con mapa supone que el mapa estático se conoce de antemano (como en un show de luces o un depósito), lo que no vale para exploración de zonas desconocidas.
-- En el enjambre, DRL sigue siendo más lento y con menos éxito que A\* reactivo centralizado, que conoce la posición de todos los drones en cada paso.
+- En el enjambre, DRL sigue siendo más lento y con menos éxito que A\* reactivo con estado global privilegiado, que conoce la posición de todos los drones en cada paso, pero no planifica rutas conjuntas.
 - Presupuestos de entrenamiento chicos (≤ 1M de pasos) por correr en CPU; con más entrenamiento, el enjambre probablemente mejore.
 - No se modela energía de batería; el largo de la ruta (`largo_ruta` en los CSV) sirve como aproximación.

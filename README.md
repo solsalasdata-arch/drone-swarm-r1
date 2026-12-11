@@ -46,9 +46,10 @@ python train.py --scenario dinamico         # 1M pasos; también: estatico, ruid
 python train_mappo.py --scenario colaborativo
 python train_mappo.py --scenario colaborativo --critic local
 
-# Evaluación (100 episodios por escenario) → results/eval/*.csv y results/figures/*.png
+# Evaluación (100 episodios por escenario) → runs/eval/<corrida>/ (no modifica results/)
 python evaluate.py
-python evaluate_seeds.py                    # variabilidad entre semillas de entrenamiento
+python evaluate_seeds.py --allow-partial    # faltan IPPO s1/s2 en los modelos publicados
+python evaluate.py --scenarios dinamico --episodes 5 --allow-partial
 
 # Visualización
 python play.py --scenario show_luces        # ventana interactiva (teclas en pantalla)
@@ -56,7 +57,7 @@ python export_episodes.py                   # graba episodios para docs/index.ht
 python export_policies.py                   # redes para docs/simulador.html (se abre directo en el navegador)
 ```
 
-Los modelos entrenados ya están en `models/`, así que `evaluate.py`, `play.py` y el visor web funcionan sin volver a entrenar. Todo usa semillas fijas. Para reentrenar todos los modelos y regenerar todos los resultados de una vez: `./reproducir.sh` (~1 h en 4 núcleos).
+Los modelos publicados permiten correr `evaluate.py`, `play.py` y el visor web sin reentrenar. Las evaluaciones usan `exogena-v2` por defecto y aceptan `--dynamics reactiva-v1` para conservar la dinámica histórica. Cada corrida escribe un manifiesto y no se fusiona con corridas previas; `--out-dir` debe apuntar a un directorio nuevo. `./reproducir.sh` reentrena modelos, genera nuevas evaluaciones y actualiza los datos de los visores, pero no reemplaza los CSV de referencia en `results/eval/`.
 
 ---
 
