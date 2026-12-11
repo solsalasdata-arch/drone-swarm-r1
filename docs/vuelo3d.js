@@ -597,7 +597,7 @@ function clearChase(eye,aim,bounds,camera,active,buildings,minElevation){
     if(!chaseBlocked(eye,active,buildings)||angle>=Math.PI/2-.002)return;
   }
 }
-function updateCamera(v,now,arrived){
+function updateCamera(v,now,landed){
   const mode=cameraSetting(), changed=v.mode!==mode;
   const n=v.size, mid=(n-1)/2, {camera,controls}=v;
   v.mode=mode;controls.enabled=mode==="orbit"||mode==="top";
@@ -619,7 +619,7 @@ function updateCamera(v,now,arrived){
     camera.lookAt(aim.set(eye.x-Math.sin(yaw)*3,eye.y-.47,eye.z-Math.cos(yaw)*3));
   }else if(mode==="chase"){
     swarmBounds.makeEmpty();
-    active=v.drones.filter((_,i)=>!arrived[i]);
+    active=v.drones.filter((_,i)=>!landed[i]);
     if(!active.length)active=v.drones;
     for(const d of active)swarmBounds.expandByPoint(d.model.position);
     const farthest=swarmBounds.max.z, spread=Math.hypot(swarmBounds.max.x-swarmBounds.min.x,swarmBounds.max.z-swarmBounds.min.z);
@@ -771,7 +771,7 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     car.position.set(x,0,mix(from,to,1-Math.abs(progress-1)));
     car.rotation.y=progress<1?0:Math.PI;
   }
-  updateCamera(v,now,frame.r);
+  updateCamera(v,now,frame.r.map((arrived,i)=>arrived&&(prev.r[i]||u>=1)));
   v.birds.forEach(({model,wings},i)=>{
     const p=frame.d[i],a=prev.d[i]||p,[x,z]=xz(a,p);
     model.position.set(x,1.7+.14*Math.sin(now/210+i),z);

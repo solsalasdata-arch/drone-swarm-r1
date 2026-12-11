@@ -85,6 +85,26 @@ assert.equal(options['option[value="medium"]'].textContent, 'Media');
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
 
 
+def test_chase_excludes_a_landing_drone_only_after_touchdown(node):
+    script = """
+const assert = require('node:assert/strict');
+const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const drawCode = source.slice(source.indexOf('function drawFrame('), source.indexOf('function show2D('));
+let landed;
+const drawFrame = new Function('configure','streetModels','updateCamera',
+  drawCode + '\\nreturn drawFrame;')(() => {}, undefined, (_view,_now,flags) => { landed = flags; });
+const blocks = [], goals = [];
+const scene = {static: blocks, goals};
+const view = {blocks, goals, drones: [], birds: [], traffic: [], target: {classList: {toggle() {}}}};
+const prev = {r: [0,0,1]}, frame = {r: [0,1,1]};
+drawFrame(view,scene,frame,prev,null,null,.5);
+assert.deepEqual(landed.map(Boolean), [false,false,true]);
+drawFrame(view,scene,frame,prev,null,null,1);
+assert.deepEqual(landed.map(Boolean), [false,true,true]);
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo3d.js")], check=True)
+
+
 @pytest.mark.parametrize("extension", ["none", "EXT_color_buffer_float", "EXT_color_buffer_half_float"])
 def test_hdr_sky_requires_float_render_targets(extension, node):
     script = r"""
