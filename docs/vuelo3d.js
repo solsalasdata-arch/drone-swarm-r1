@@ -304,7 +304,7 @@ function setup(target, canvas){
   return v;
 }
 function configure(v){
-  const current=document.getElementById("flight-quality")?.value || "auto";
+  const current=qualitySetting();
   const level=!v.halfFloat ? "low" : current==="auto" ? (v.software?"low":v.auto) : current;
   if(v.level===level)return;
   v.level=level;
@@ -349,16 +349,27 @@ function fail(canvas){
   }
   return false;
 }
-let probeLast=0, probeFrames=0, probeElapsed=0, probeResult;
-function probe(now,v){
-  if(probeResult||v.software||document.getElementById("flight-quality")?.value!=="auto"||now===probeLast)return;
-  const dt=now-probeLast;probeLast=now;
-  if(dt<=0||dt>1500)return;
-  probeElapsed+=dt;
-  if(++probeFrames===24){
-    const fps=24000/probeElapsed;
-    probeResult=fps>55?"high":fps>35?"medium":"low";
+const qualitySetting=()=>document.getElementById("flight-quality")?.value || "auto";
+function probe(v){
+  if(!v.halfFloat||v.software||v.probing||v.probed||qualitySetting()!=="auto")return;
+  v.probing=true;
+  let frames=0, elapsed=0;
+  function sample(){
+    if(v.target.hidden||qualitySetting()!=="auto"){v.probing=false;return;}
+    const gl=v.renderer.getContext();
+    gl.finish();
+    const start=performance.now();
+    if(!render(v)){v.probing=false;return;}
+    gl.finish();
+    elapsed+=performance.now()-start;
+    if(++frames<3){requestAnimationFrame(sample);return;}
+    v.probing=false;v.probed=true;
+    // Reserve half of the frame budget for the other comparison panel.
+    const fps=frames*500/elapsed;
+    v.auto=fps>55?"high":fps>35?"medium":"low";
+    try{configure(v);render(v);}catch{fail(v.canvas);}
   }
+  requestAnimationFrame(sample);
 }
 function cameraMode(v, top) {
   const n=v.size, mid=(n-1)/2, {camera,controls}=v;
@@ -423,6 +434,7 @@ function draw(canvas,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,length);
     if(!render(v))return false;
     v.target.hidden=false;canvas.hidden=true;
+    probe(v);
     return true;
   }catch{
     return fail(canvas);
@@ -431,8 +443,6 @@ function draw(canvas,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
   }
 }
 function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,length){
-  if(v.canvas.id==="cA")probe(now,v);
-  if(probeResult)v.auto=probeResult;
   configure(v);
   if(v.blocks!==scene.static||v.goals!==scene.goals)rebuild(v,scene,frame,colors);
   const u=fraction*fraction*(3-2*fraction), n=v.size;
