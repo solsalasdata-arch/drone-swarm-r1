@@ -61,7 +61,7 @@ python export_episodes.py                   # graba episodios para docs/index.ht
 python export_policies.py                   # redes para docs/simulador.html (se abre directo en el navegador)
 ```
 
-Se requiere Python 3.10+. La paridad con JavaScript requiere Node.js en PATH (CI usa 24.22.3 y no permite omitirla). Para reutilizar solo el núcleo, instalar `.` sin extras; `[train]`, `[eval]`, `[viz]` y `[dev]` agregan entrenamiento, evaluación, Pygame y pruebas, respectivamente. Los scripts, datos y demos viven en el checkout.
+Se requiere Python 3.10+. La paridad con JavaScript requiere Node.js en PATH (CI usa 24.22.3 y no permite omitirla). Para reutilizar solo el núcleo, instalar `.` sin extras; `[train]`, `[eval]` y `[dev]` agregan entrenamiento, evaluación y pytest, respectivamente. Para usar solo el visor Pygame con los modelos publicados, basta con `python -m pip install '.[viz]'` (preinstalá PyTorch para CPU como arriba si corresponde). Los scripts, datos y demos viven en el checkout.
 
 `docs/index.html` reproduce fotogramas de episodios grabados en Python con checkpoints y dinámica históricos. `docs/simulador.html` ejecuta un simulador independiente en el navegador: podés cambiar parámetros y dinámica (v1/v2/v3), pero la misma semilla no genera el mismo mapa que en Python.
 
