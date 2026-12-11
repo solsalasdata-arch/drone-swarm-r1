@@ -553,6 +553,8 @@ const swarmBounds=new T.Box3(), chaseBack=new T.Vector3(), chaseRight=new T.Vect
   chaseUp=new T.Vector3(), corner=new T.Vector3();
 const chaseOffset=new T.Vector3(), chaseXZ=new T.Vector3(), chaseRay=new T.Raycaster(),
   rayDirection=new T.Vector3(), rayEntry=new T.Vector3();
+const maxChaseTilt=T.MathUtils.degToRad(76), overheadBounds=new T.Box3();
+const overheadTilts=[86,88,89.99].map(T.MathUtils.degToRad);
 function fitChase(eye,aim,bounds,camera){
   chaseBack.subVectors(eye,aim).normalize();
   chaseRight.crossVectors(camera.up,chaseBack).normalize();
@@ -589,12 +591,33 @@ function clearChase(eye,aim,bounds,camera,active,buildings,minElevation){
   chaseXZ.set(chaseOffset.x,0,chaseOffset.z);
   if(!chaseXZ.lengthSq())chaseXZ.z=1;
   chaseXZ.normalize();
-  const elevation=Math.max(minElevation,Math.asin(chaseOffset.y/radius));
-  for(let angle=elevation;;angle=Math.min(angle+.14,Math.PI/2-.002)){
-    eye.copy(aim).addScaledVector(chaseXZ,radius*Math.cos(angle));
-    eye.y+=radius*Math.sin(angle);
-    fitChase(eye,aim,bounds,camera);
-    if(!chaseBlocked(eye,active,buildings)||angle>=Math.PI/2-.002)return;
+  const elevation=Math.min(maxChaseTilt,Math.max(minElevation,Math.asin(chaseOffset.y/radius)));
+  function tryPose(angle,framing=bounds,distance=radius){
+    eye.copy(aim).addScaledVector(chaseXZ,distance*Math.cos(angle));
+    eye.y+=distance*Math.sin(angle);
+    fitChase(eye,aim,framing,camera);
+    return !chaseBlocked(eye,active,buildings);
+  }
+  for(let angle=elevation;;angle=Math.min(angle+.14,maxChaseTilt)){
+    if(tryPose(angle))return;
+    if(angle===maxChaseTilt)break;
+  }
+  overheadBounds.copy(bounds);
+  for(const {model} of active){
+    overheadBounds.expandByPoint(corner.copy(model.position).addScalar(.48));
+    overheadBounds.expandByPoint(corner.copy(model.position).addScalar(-.48));
+  }
+  overheadBounds.getCenter(aim);
+  const overheadDistance=Math.max(3,overheadBounds.max.y-aim.y+camera.near);
+  for(const angle of overheadTilts){
+    for(let side=0;side<4;side++){
+      if(tryPose(angle,overheadBounds,overheadDistance))return;
+      chaseXZ.set(-chaseXZ.z,0,chaseXZ.x);
+    }
+  }
+  const vertical=overheadTilts.at(-1), extent=overheadBounds.getSize(corner).length();
+  for(const distance of [extent*2,extent*4,extent*6]){
+    if(tryPose(vertical,overheadBounds,Math.min(distance,camera.far*.85)))return;
   }
 }
 function updateCamera(v,now,landed){
@@ -627,7 +650,7 @@ function updateCamera(v,now,landed){
     swarmBounds.expandByScalar(.48);
     eye.set(mix(v.avenue,center.x,.60),Math.max(2.7,center.y+1.25),farthest+Math.max(2.6,n*.19));
     aim.copy(center);aim.y-=.55;aim.z-=n*.10;
-    clearChase(eye,aim,swarmBounds,camera,active,v.buildings,.28+Math.min(.62,spread*.095));
+    clearChase(eye,aim,swarmBounds,camera,v.drones,v.buildings,.28+Math.min(.62,spread*.095));
   }else if(changed){
     controls.target.set(mid,0,mid);
     controls.maxPolarAngle=mode==="top"?Math.PI/2:Math.PI*.48;
@@ -639,7 +662,10 @@ function updateCamera(v,now,landed){
     const alpha=changed||!v.cameraTime||reducedMotion.matches ? 1 :
       Math.max(.06,1-Math.exp(-Math.max(0,now-v.cameraTime)/135));
     camera.position.lerp(eye,alpha);controls.target.lerp(aim,alpha);
-    clearChase(camera.position,controls.target,swarmBounds,camera,active,v.buildings,0);
+    fitChase(camera.position,controls.target,swarmBounds,camera);
+    if(chaseBlocked(camera.position,v.drones,v.buildings)){
+      clearChase(camera.position,controls.target,swarmBounds,camera,v.drones,v.buildings,0);
+    }
     camera.lookAt(controls.target);
   }
   v.cameraTime=now;

@@ -153,8 +153,8 @@ const docs = process.argv[1];
   const T = await import(pathToFileURL(docs + '/vendor/three.module.min.js'));
   const source = readFileSync(docs + '/vuelo3d.js', 'utf8');
   const cameraCode = source.slice(source.indexOf('const cameraSetting'), source.indexOf('function rebuild'));
-  const update = new Function('T', 'cameraLooks', 'document', 'mix', 'reducedMotion',
-    cameraCode + '\nreturn updateCamera;')(T, {chase: {fov: 58, near: .1}},
+  const {updateCamera: update, clearChase} = new Function('T', 'cameraLooks', 'document', 'mix', 'reducedMotion',
+    cameraCode + '\nreturn {updateCamera,clearChase};')(T, {chase: {fov: 58, near: .1}},
       {getElementById: () => ({value: 'chase'})}, (a,b,t) => a+(b-a)*t, {matches: false});
   const points = [[0, 1.9, 0], [10, 2, 9], [0, 1.9, 10], [10, 2, 0]];
   const drones = points.map(() => ({
@@ -195,6 +195,26 @@ const docs = process.argv[1];
     assert(camera.position.distanceTo(view.controls.target) < compactDistance + 1);
     update(view, 1000, [1,1,1,1]);
     assert(camera.position.toArray().every(Number.isFinite));
+    const ring = [];
+    for (const [x,z,w,d] of [[6,4.35,5,.2],[6,5.65,5,.2],[4.35,5,.2,1.5],[7.65,5,.2,1.5]]) {
+      const mesh = new T.Mesh(new T.BoxGeometry(w,6,d),new T.MeshBasicMaterial());
+      mesh.position.set(x,3,z);
+      mesh.updateMatrixWorld();
+      ring.push({meshes:[mesh],bounds:new T.Box3().setFromObject(mesh)});
+    }
+    drones.forEach(({model},i) => model.position.set(5+i*.25, 1.9, 5));
+    const bounds = new T.Box3().setFromPoints(drones.map(d => d.model.position)).expandByScalar(.48);
+    const target = bounds.getCenter(new T.Vector3());
+    camera.position.copy(target).add(new T.Vector3(0,1,4));
+    clearChase(camera.position,target,bounds,camera,drones,ring,0);
+    const offset = camera.position.clone().sub(target);
+    assert(Math.atan2(offset.y,Math.hypot(offset.x,offset.z)) > T.MathUtils.degToRad(80));
+    for (const {model} of drones) {
+      const direction = model.position.clone().sub(camera.position);
+      ray.far = direction.length();
+      ray.set(camera.position, direction.normalize());
+      assert.equal(ray.intersectObjects(ring.flatMap(item => item.meshes)).length, 0);
+    }
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });
 """
