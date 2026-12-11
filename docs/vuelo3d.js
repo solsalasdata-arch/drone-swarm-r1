@@ -294,12 +294,19 @@ function cityBlock(root, scene, colors, useLampModels) {
   const ground=new T.Group(), props=new T.Group(), index=(x,y)=>[x,n-1-y];root.add(ground,props);
   const goals=new Set(scene.goals.map(p=>p.join(":")));
   const free=(x,y)=>y<n&&!blocked.has(x+":"+y)&&!goals.has(x+":"+y);
-  const traffic=[], water=[];
+  const traffic=[], water=[], buildings=[];
   outskirts(ground,n);
   for(let x=0;x<n;x++)for(let y=0;y<n;y++){
     const [,z]=index(x,y), onStreet=!blocked.has(x+":"+y);
     box(ground,onStreet?asphalt:paint.lot,x,-.04,z,1.004,.08,1.004);
-    if(!onStreet){const seed=Math.floor(noise(x,y,2)*6);building(ground,x,z,1.24+noise(x,y,3)*2.45,seed);continue;}
+    if(!onStreet){
+      const seed=Math.floor(noise(x,y,2)*6), first=ground.children.length;
+      building(ground,x,z,1.24+noise(x,y,3)*2.45,seed);
+      const meshes=ground.children.slice(first), bounds=new T.Box3();
+      for(const mesh of meshes)bounds.expandByObject(mesh);
+      buildings.push({meshes,bounds});
+      continue;
+    }
     for(const s of [-1,1]){
       if(blocked.has((x+s)+":"+y)||x+s<0||x+s>=n){
         box(ground,paint.sidewalk,x+s*.461,.021,z,.079,.041,1.002);
@@ -333,7 +340,7 @@ function cityBlock(root, scene, colors, useLampModels) {
     const beacon=material(colors[i%colors.length],{emissive:colors[i%colors.length],emissiveIntensity:1.5});
     for(const dx of [-.31,.31])for(const dz of [-.31,.31])mesh(ground,sphere,beacon,x+dx,.174,z+dz,.034,.024,.034);
   });
-  return {traffic,water};
+  return {traffic,water,buildings};
 }
 function drone(parent,color) {
   const model=new T.Group(), rotors=[], discs=[];parent.add(model);
@@ -544,6 +551,8 @@ const cameraSetting=()=>document.getElementById("flight-camera")?.value||"chase"
 const eye=new T.Vector3(), aim=new T.Vector3(), center=new T.Vector3();
 const swarmBounds=new T.Box3(), chaseBack=new T.Vector3(), chaseRight=new T.Vector3(),
   chaseUp=new T.Vector3(), corner=new T.Vector3();
+const chaseOffset=new T.Vector3(), chaseXZ=new T.Vector3(), chaseRay=new T.Raycaster(),
+  rayDirection=new T.Vector3(), rayEntry=new T.Vector3();
 function fitChase(eye,aim,bounds,camera){
   chaseBack.subVectors(eye,aim).normalize();
   chaseRight.crossVectors(camera.up,chaseBack).normalize();
@@ -561,6 +570,33 @@ function fitChase(eye,aim,bounds,camera){
       }
   eye.addScaledVector(chaseBack,retreat);
 }
+function chaseBlocked(eye,active,buildings){
+  for(const {model} of active){
+    rayDirection.subVectors(model.position,eye);
+    chaseRay.far=rayDirection.length();
+    chaseRay.set(eye,rayDirection.normalize());
+    for(const {meshes,bounds} of buildings){
+      if(bounds.containsPoint(eye))return true;
+      if(chaseRay.ray.intersectBox(bounds,rayEntry)&&rayEntry.distanceTo(eye)<chaseRay.far&&
+        chaseRay.intersectObjects(meshes,false).length)return true;
+    }
+  }
+  return false;
+}
+function clearChase(eye,aim,bounds,camera,active,buildings,minElevation){
+  chaseOffset.subVectors(eye,aim);
+  const radius=Math.max(camera.near,chaseOffset.length());
+  chaseXZ.set(chaseOffset.x,0,chaseOffset.z);
+  if(!chaseXZ.lengthSq())chaseXZ.z=1;
+  chaseXZ.normalize();
+  const elevation=Math.max(minElevation,Math.asin(chaseOffset.y/radius));
+  for(let angle=elevation;;angle=Math.min(angle+.14,Math.PI/2-.002)){
+    eye.copy(aim).addScaledVector(chaseXZ,radius*Math.cos(angle));
+    eye.y+=radius*Math.sin(angle);
+    fitChase(eye,aim,bounds,camera);
+    if(!chaseBlocked(eye,active,buildings)||angle>=Math.PI/2-.002)return;
+  }
+}
 function updateCamera(v,now,arrived){
   const mode=cameraSetting(), changed=v.mode!==mode;
   const n=v.size, mid=(n-1)/2, {camera,controls}=v;
@@ -575,6 +611,7 @@ function updateCamera(v,now,arrived){
   center.set(0,0,0);
   for(const d of v.drones)center.add(d.model.position);
   center.divideScalar(v.drones.length);
+  let active;
   if(mode==="fpv"){
     eye.copy(first.model.position);
     eye.y=Math.max(flightAltitude,eye.y)+.11;
@@ -582,15 +619,15 @@ function updateCamera(v,now,arrived){
     camera.lookAt(aim.set(eye.x-Math.sin(yaw)*3,eye.y-.47,eye.z-Math.cos(yaw)*3));
   }else if(mode==="chase"){
     swarmBounds.makeEmpty();
-    for(let i=0;i<v.drones.length;i++)if(!arrived[i])swarmBounds.expandByPoint(v.drones[i].model.position);
-    if(swarmBounds.isEmpty())for(const d of v.drones)swarmBounds.expandByPoint(d.model.position);
-    const farthest=swarmBounds.max.z;
+    active=v.drones.filter((_,i)=>!arrived[i]);
+    if(!active.length)active=v.drones;
+    for(const d of active)swarmBounds.expandByPoint(d.model.position);
+    const farthest=swarmBounds.max.z, spread=Math.hypot(swarmBounds.max.x-swarmBounds.min.x,swarmBounds.max.z-swarmBounds.min.z);
     swarmBounds.getCenter(center);
     swarmBounds.expandByScalar(.48);
     eye.set(mix(v.avenue,center.x,.60),Math.max(2.7,center.y+1.25),farthest+Math.max(2.6,n*.19));
-    if(v.occupied.has(Math.round(eye.x)+":"+Math.round(n-1-eye.z)))eye.y=Math.max(eye.y,4.25);
     aim.copy(center);aim.y-=.55;aim.z-=n*.10;
-    fitChase(eye,aim,swarmBounds,camera);
+    clearChase(eye,aim,swarmBounds,camera,active,v.buildings,.28+Math.min(.62,spread*.095));
   }else if(changed){
     controls.target.set(mid,0,mid);
     controls.maxPolarAngle=mode==="top"?Math.PI/2:Math.PI*.48;
@@ -602,7 +639,7 @@ function updateCamera(v,now,arrived){
     const alpha=changed||!v.cameraTime||reducedMotion.matches ? 1 :
       Math.max(.06,1-Math.exp(-Math.max(0,now-v.cameraTime)/135));
     camera.position.lerp(eye,alpha);controls.target.lerp(aim,alpha);
-    fitChase(camera.position,controls.target,swarmBounds,camera);
+    clearChase(camera.position,controls.target,swarmBounds,camera,active,v.buildings,0);
     camera.lookAt(controls.target);
   }
   v.cameraTime=now;
@@ -631,14 +668,13 @@ function rebuild(v,scene,frame,colors){
   v.blocks=scene.static;v.goals=scene.goals;v.size=scene.size;
   const n=v.size,mid=(n-1)/2;
   const occupied=new Set(scene.static.map(([x,y])=>x+":"+y));
-  v.occupied=occupied;
   const avenues=[Math.floor(n/2),Math.floor(n/2)-2];
   v.avenue=avenues.reduce((best,x)=>{
     const count=col=>Array.from({length:Math.ceil(n/2)},(_,y)=>occupied.has(col+":"+y)).filter(Boolean).length;
     return count(x)<count(best)?x:best;
   });
-  const {traffic,water}=cityBlock(v.city,scene,colors,v.level!=="low");batchCity(v.city.children[0]);
-  v.traffic=traffic;v.streetModels=streetModels;
+  const {traffic,water,buildings}=cityBlock(v.city,scene,colors,v.level!=="low");batchCity(v.city.children[0]);
+  v.traffic=traffic;v.buildings=buildings;v.streetModels=streetModels;
   v.usesLampModels=v.level!=="low";
   if(water.length&&v.halfFloat){
     const [x,z]=water.reduce((a,b)=>Math.abs(b[0]-v.avenue)<Math.abs(a[0]-v.avenue)?b:a);

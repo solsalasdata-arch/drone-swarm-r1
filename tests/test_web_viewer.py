@@ -143,12 +143,27 @@ const docs = process.argv[1];
   for (const aspect of [1, .65]) {
     const camera = new T.PerspectiveCamera(58, aspect, .1, 120);
     const view = {size: 12, camera, controls: {target: new T.Vector3()}, renderer: {},
-      world: {}, drones, avenue: 6, occupied: new Set()};
+      world: {}, drones, avenue: 6, buildings: []};
     drones.forEach(({model},i) => model.position.set(5+i*.25, 1.9, 5));
     update(view, 100, [0,0,0,0]);
     const compactDistance = camera.position.distanceTo(view.controls.target);
-    drones.forEach(({model},i) => model.position.set(...points[i]));
+    const wall = new T.Mesh(new T.BoxGeometry(4, 4.5, .4), new T.MeshBasicMaterial());
+    wall.position.set(5.5, 2.25, 6.5);
+    wall.updateMatrixWorld();
+    const ray = new T.Raycaster();
+    const droneIsBlocked = ({model}) => {
+      const direction = model.position.clone().sub(camera.position);
+      ray.far = direction.length();
+      ray.set(camera.position, direction.normalize());
+      return ray.intersectObject(wall).length > 0;
+    };
+    assert(drones.every(droneIsBlocked));
+    view.buildings = [{meshes: [wall], bounds: new T.Box3().setFromObject(wall)}];
     update(view, 116, [0,0,0,0]);
+    assert(!drones.some(droneIsBlocked));
+    view.buildings = [];
+    drones.forEach(({model},i) => model.position.set(...points[i]));
+    update(view, 132, [0,0,0,0]);
     assert(camera.position.distanceTo(view.controls.target) > compactDistance);
     camera.updateMatrixWorld();
     for (const {model} of drones)
