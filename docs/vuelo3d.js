@@ -329,4 +329,3 @@ function topView(canvas,top){
   if(v){v.top=top;cameraMode(v,top);}
 }
 window.Vuelo3D={draw,show2D,topView,available:canvas=>Boolean(views.get(canvas))};
-document.dispatchEvent(new Event("flight3dready"));

@@ -84,11 +84,12 @@
       <button id="stepbtn">Un paso</button>
       <button id="restart">Reiniciar</button>
       <label>Vista <select id="view"><option value="3d">Vuelo 3D</option><option value="flight">Vuelo 2D</option><option value="grid">Grilla clásica</option></select></label>
-      <button id="top" type="button" aria-pressed="false">Vista cenital</button>
+      <button id="top" type="button" aria-pressed="false" disabled>Vista cenital</button>
     </div>
     <div id="err"></div>
   </div>
 
+  <p id="flight-notice" class="sub" role="status" hidden></p>
   <div class="views">
     <div class="view"><h2 id="tA"></h2><canvas id="cA" width="600" height="600"></canvas><div class="stats" id="sA"></div><div class="telemetry" id="hudA"></div></div>
     <div class="view"><h2 id="tB"></h2><canvas id="cB" width="600" height="600"></canvas><div class="stats" id="sB"></div><div class="telemetry" id="hudB"></div></div>
@@ -119,7 +120,6 @@
 <script src="simulador.js"></script>
 <script src="vuelo.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
-<script type="module" src="vuelo3d.js"></script>
 <script>
 const COLORS = ["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2","#ec4647"];
 const $ = id => document.getElementById(id);
@@ -289,24 +289,17 @@ $("newmap").onclick = () => { $("seed").value = +$("seed").value + 1; restart();
 $("restart").onclick = restart;
 $("stepbtn").onclick = () => { playing = false; $("play").textContent = "Reproducir"; stepAll(); };
 $("play").onclick = () => { if (!playing && finished()) restart(); else { playing = !playing; last = performance.now(); animateStep = false; $("play").textContent = playing ? "Pausa" : "Reproducir"; draw(); } };
-function updateView(){
-  animateStep = false; draw();
-  $("top").disabled = $("view").value !== "3d" || !window.Vuelo3D?.available($("cA"));
-}
-$("view").onchange = updateView;
 $("top").onclick = () => {
   const top = $("top").getAttribute("aria-pressed") !== "true";
   $("top").setAttribute("aria-pressed", top);
   for (const side of ["A","B"]) window.Vuelo3D.topView($("c" + side), top);
 };
-document.addEventListener("flight3dready", updateView);
-document.addEventListener("flight3dfallback", updateView);
 $("bench").onclick = bench;
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => draw());
 // Verificación: cada red da en el navegador los mismos números que en PyTorch
 POL.forEach(p => { const z = new Sim.NeuralPolicy(p, 0).logits(Float32Array.from(p.test.obs)); const d = Math.max(...p.test.logits.map((v,k) => Math.abs(v - z[k]))); console.log(`${p.id}: diferencia máxima con PyTorch ${d.toExponential(1)}`); });
 loadPreset();
-$("top").disabled = !window.Vuelo3D;
+Vuelo.enable3D(() => { animateStep = false; draw(); }, () => Boolean(worlds.A && worlds.B));
 requestAnimationFrame(loop);
 </script>
 </body>

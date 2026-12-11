@@ -50,9 +50,10 @@
     <button id="play">Pausa</button>
     <button id="restart">Reiniciar</button>
     <label>Vista <select id="view"><option value="3d">Vuelo 3D</option><option value="flight">Vuelo 2D</option><option value="grid">Grilla clásica</option></select></label>
-    <button id="top" type="button" aria-pressed="false">Vista cenital</button>
+    <button id="top" type="button" aria-pressed="false" disabled>Vista cenital</button>
   </div>
   <div id="missing">No se encontró <code>episodios.js</code>. Generalo con <code>python export_episodes.py</code>.</div>
+  <p id="flight-notice" class="sub" role="status" hidden></p>
 
   <div class="views">
     <div class="view"><h2 id="tA"></h2><canvas id="cA" width="560" height="560"></canvas><div class="stats" id="sA"></div><div class="telemetry" id="hudA"></div></div>
@@ -72,7 +73,6 @@
 <script src="episodios.js"></script>
 <script src="vuelo.js"></script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
-<script type="module" src="vuelo3d.js"></script>
 <script>
 const COLORS = ["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2","#ec4647"];
 const D = window.EPISODES;
@@ -194,22 +194,15 @@ else {
     playing = !playing; animateStep = false; last = performance.now();
     $("play").textContent = playing ? "Pausa" : "Reproducir"; update();
   };
-  function updateView(){
-    animateStep = false; update();
-    $("top").disabled = $("view").value !== "3d" || !window.Vuelo3D?.available($("cA"));
-  }
-  $("view").onchange = updateView;
   $("top").onclick = () => {
     const top = $("top").getAttribute("aria-pressed") !== "true";
     $("top").setAttribute("aria-pressed", top);
     for (const side of ["A","B"]) window.Vuelo3D.topView($("c" + side), top);
   };
-  document.addEventListener("flight3dready", updateView);
-  document.addEventListener("flight3dfallback", updateView);
   $("scrub").oninput = e => { t = +e.target.value; stop(); update(); };
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => update());
   sceneChanged();
-  $("top").disabled = !window.Vuelo3D;
+  Vuelo.enable3D(() => { animateStep = false; update(); }, () => true);
   requestAnimationFrame(loop);
 }
 </script>

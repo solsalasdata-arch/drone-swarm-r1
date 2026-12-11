@@ -249,5 +249,33 @@
         <progress aria-label="Pasos restantes del dron ${i+1}" value="${left}" max="${limit}"></progress><small>${left}/${limit} pasos restantes</small></article>`;
     }).join("");
   }
-  window.Vuelo={draw,telemetry};
+  function enable3D(update, ready) {
+    const select=document.getElementById("view"), button=document.getElementById("top");
+    const notice=document.getElementById("flight-notice");
+    let failed=false;
+    function fallback(message) {
+      failed=true;
+      select.querySelector('option[value="3d"]').disabled=true;
+      if(select.value==="3d")select.value="flight";
+      notice.textContent=message;notice.hidden=false;button.disabled=true;
+      update();
+    }
+    const unavailable=()=>fallback("Vuelo 3D no está disponible (se necesita WebGL 2). Mostrando Vuelo 2D.");
+    function refresh() {
+      update();
+      const active=select.value==="3d" && !failed && window.Vuelo3D;
+      if(active && !["cA","cB"].every(id=>window.Vuelo3D.available(document.getElementById(id))) && ready()){
+        unavailable();return;
+      }
+      button.disabled=!active || !ready();
+    }
+    select.onchange=refresh;
+    document.addEventListener("flight3dfallback",unavailable);
+    if(location.protocol==="file:"){
+      fallback("Vuelo 3D requiere servir docs/ por HTTP: python -m http.server -d docs");
+    }else{
+      import("./vuelo3d.js").then(refresh,()=>fallback("No se pudo cargar Vuelo 3D. Mostrando Vuelo 2D."));
+    }
+  }
+  window.Vuelo={draw,telemetry,enable3D};
 })();

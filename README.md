@@ -58,12 +58,15 @@ python evaluate.py --scenarios dinamico --episodes 5 --allow-partial
 # Visualización
 python play.py --scenario show_luces        # ventana interactiva (teclas en pantalla)
 python export_episodes.py                   # graba episodios para docs/index.html
-python export_policies.py                   # redes para docs/simulador.html (se abre directo en el navegador)
+python export_policies.py                   # redes para docs/simulador.html
+python -m http.server -d docs               # sirve los dos visores y sus módulos 3D
 ```
 
 Se requiere Python 3.10+. La paridad con JavaScript requiere Node.js en PATH (CI usa 24.22.3 y no permite omitirla). Para reutilizar solo el núcleo, instalar `.` sin extras; `[train]`, `[eval]` y `[dev]` agregan entrenamiento, evaluación y pytest, respectivamente. Para usar solo el visor Pygame con los modelos publicados, basta con `python -m pip install '.[viz]'` (preinstalá PyTorch para CPU como arriba si corresponde). Los scripts, datos y demos viven en el checkout.
 
 `docs/index.html` reproduce fotogramas de episodios grabados en Python con checkpoints y dinámica históricos. `docs/simulador.html` ejecuta un simulador independiente en el navegador: podés cambiar parámetros y dinámica (v1/v2/v3), pero la misma semilla no genera el mismo mapa que en Python.
+
+Con el servidor local abierto, visitá [el visor grabado](http://localhost:8000/) o [el simulador interactivo](http://localhost:8000/simulador.html). Vuelo 3D requiere HTTP y WebGL 2; si abrís los archivos directamente desde el disco, podés usar Vuelo 2D o Grilla clásica.
 
 `exogena-v3` (optativa con `--dynamics exogena-v3`) conserva el mundo exógeno de v2. Ante un destino disputado que puede quedar libre, la prioridad seudoaleatoria depende de la semilla, el episodio, el paso y la celda de origen, no del orden de los drones ni del método. Los que ceden el paso no suman colisiones; los intentos de intercambio directo o de entrada en una celda que sigue ocupada sí cuentan para el dron que intenta moverse. V1/v2 siguen disponibles y no cambian. En Python, v2/v3 usan ruido LIDAR por episodio/paso/dron; v1 conserva el muestreo al observar para reproducir los resultados publicados.
 
