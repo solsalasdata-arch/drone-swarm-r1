@@ -252,13 +252,19 @@
   function enable3D(update, ready) {
     const select=document.getElementById("view"), button=document.getElementById("top");
     const notice=document.getElementById("flight-notice"), quality=document.getElementById("flight-quality");
-    let failed=false;
+    const camera=document.getElementById("flight-camera"), loading=document.getElementById("flight-loading");
+    let failed=false, moduleRequest, pending=false, previousCamera="chase";
+    function loadingState(){
+      if(loading)loading.hidden=!pending||failed||select.value!=="3d";
+    }
     function fallback(message) {
       if(failed)return;
       failed=true;
       select.querySelector('option[value="3d"]').disabled=true;
       if(select.value==="3d")select.value="flight";
       notice.textContent=message;notice.hidden=false;button.disabled=true;quality.disabled=true;
+      if(camera)camera.disabled=true;
+      loadingState();
       update();
     }
     const unavailable=()=>fallback("No se pudo mostrar Vuelo 3D. Mostrando Vuelo 2D.");
@@ -276,14 +282,38 @@
       }
       button.disabled=!active || !ready();
       quality.disabled=button.disabled;
+      if(camera){
+        camera.disabled=button.disabled;
+        button.setAttribute("aria-pressed",String(camera.value==="top"));
+      }
+      loadingState();
     }
-    select.onchange=refresh;
+    function load3D(){
+      if(select.value!=="3d"||moduleRequest)return;
+      pending=true;loadingState();
+      moduleRequest=import("./vuelo3d.js").then(()=>{
+        refresh();
+        return window.Vuelo3D.loading();
+      }).then(()=>{pending=false;loadingState();},()=>fallback("No se pudo cargar Vuelo 3D. Mostrando Vuelo 2D."));
+    }
+    select.onchange=()=>{refresh();load3D();};
     quality.onchange=refresh;
+    if(camera){
+      camera.onchange=()=>{
+        if(camera.value!=="top")previousCamera=camera.value;
+        refresh();
+      };
+      button.onclick=()=>{
+        if(camera.value==="top")camera.value=previousCamera;
+        else {previousCamera=camera.value;camera.value="top";}
+        refresh();
+      };
+    }
     document.addEventListener("flight3dfallback",unavailable);
     if(location.protocol==="file:"){
       fallback("Vuelo 3D requiere servir docs/ por HTTP: python -m http.server -d docs");
     }else{
-      import("./vuelo3d.js").then(refresh,()=>fallback("No se pudo cargar Vuelo 3D. Mostrando Vuelo 2D."));
+      load3D();
     }
   }
   window.Vuelo={draw,telemetry,enable3D};

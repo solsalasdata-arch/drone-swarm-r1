@@ -83,3 +83,31 @@ assert.equal(options['option[value="high"]'].textContent, 'Alta');
 assert.equal(options['option[value="medium"]'].textContent, 'Media');
 """
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
+
+
+def test_overhead_shortcut_restores_previous_camera(node):
+    script = """
+const assert = require('node:assert/strict');
+const attrs = {};
+const elements = {
+  view: {value: '3d', querySelector: () => ({})},
+  top: {setAttribute: (key, value) => attrs[key] = value},
+  'flight-quality': {},
+  'flight-camera': {value: 'orbit'},
+  'flight-notice': {},
+};
+global.window = {};
+global.document = {getElementById: id => elements[id], addEventListener() {}};
+global.location = {protocol: 'http:'};
+require(process.argv[1]);
+let updates = 0;
+window.Vuelo.enable3D(() => updates++, () => true);
+elements.top.onclick();
+assert.equal(elements['flight-camera'].value, 'top');
+assert.equal(attrs['aria-pressed'], 'true');
+elements.top.onclick();
+assert.equal(elements['flight-camera'].value, 'orbit');
+assert.equal(attrs['aria-pressed'], 'false');
+assert.equal(updates, 2);
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)

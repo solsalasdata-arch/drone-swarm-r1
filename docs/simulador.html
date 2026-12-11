@@ -85,12 +85,14 @@
       <button id="restart">Reiniciar</button>
       <label>Vista <select id="view"><option value="3d">Vuelo 3D</option><option value="flight">Vuelo 2D</option><option value="grid">Grilla clásica</option></select></label>
       <button id="top" type="button" aria-pressed="false" disabled>Vista cenital</button>
+      <label>Cámara 3D <select id="flight-camera" disabled><option value="chase">Seguimiento</option><option value="orbit">Órbita</option><option value="top">Cenital</option><option value="fpv">FPV · Dron 1</option></select></label>
       <label>Calidad 3D <select id="flight-quality" disabled><option value="auto">Automática</option><option value="high">Alta</option><option value="medium">Media</option><option value="low">Baja</option></select></label>
     </div>
     <div id="err"></div>
   </div>
 
   <p id="flight-notice" class="sub" role="status" hidden></p>
+  <p id="flight-loading" class="sub" role="status" hidden>Cargando recursos de Vuelo 3D…</p>
   <div class="views">
     <div class="view"><h2 id="tA"></h2><canvas id="cA" width="600" height="600"></canvas><div class="stats" id="sA"></div><div class="telemetry" id="hudA"></div></div>
     <div class="view"><h2 id="tB"></h2><canvas id="cB" width="600" height="600"></canvas><div class="stats" id="sB"></div><div class="telemetry" id="hudB"></div></div>
@@ -290,11 +292,6 @@ $("newmap").onclick = () => { $("seed").value = +$("seed").value + 1; restart();
 $("restart").onclick = restart;
 $("stepbtn").onclick = () => { playing = false; $("play").textContent = "Reproducir"; stepAll(); };
 $("play").onclick = () => { if (!playing && finished()) restart(); else { playing = !playing; last = performance.now(); animateStep = false; $("play").textContent = playing ? "Pausa" : "Reproducir"; draw(); } };
-$("top").onclick = () => {
-  const top = $("top").getAttribute("aria-pressed") !== "true";
-  $("top").setAttribute("aria-pressed", top);
-  for (const side of ["A","B"]) window.Vuelo3D.topView($("c" + side), top);
-};
 $("bench").onclick = bench;
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => draw());
 // Verificación: cada red da en el navegador los mismos números que en PyTorch

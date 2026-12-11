@@ -7,8 +7,12 @@ import {SSAOPass} from "./vendor/postprocessing/SSAOPass.js";
 import {UnrealBloomPass} from "./vendor/postprocessing/UnrealBloomPass.js";
 import {OutputPass} from "./vendor/postprocessing/OutputPass.js";
 import {FXAAPass} from "./vendor/postprocessing/FXAAPass.js";
+import {BokehPass} from "./vendor/postprocessing/BokehPass.js";
+import {ShaderPass} from "./vendor/postprocessing/ShaderPass.js";
+import {Reflector} from "./vendor/objects/Reflector.js";
 
 const views = new WeakMap();
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 const mix = (a,b,t) => a+(b-a)*t;
 const noise = (x,z,s=0) => ((x*137+z*67+x*z*17+s*127+s*s*17)%293)/293;
 function material(color, props={}) {
@@ -71,13 +75,38 @@ function pbr(m,name,repeatY=1){
   return m;
 }
 const facade=[pbr(material(0xa9806e),"brick_wall_001",2),pbr(material(0xa39a92),"concrete_wall_001",2)];
-const asphalt=pbr(material(0x68636a),"asphalt_02");
+const asphalt=pbr(material(0x716b68,{roughness:.47,metalness:.15}),"asphalt_02");
+const puddle=material(0x34343c,{roughness:.11,metalness:.42,envMapIntensity:1.7});
 pbr(paint.sidewalk,"concrete_pavement");
 const environment=new HDRLoader().loadAsync(new URL("sunset_fairway-hdri.hdr",assets)).then(hdr=>{
   hdr.mapping=T.EquirectangularReflectionMapping;return hdr;
 });
 const assetsReady=Promise.all([...pendingTextures,environment]);
 assetsReady.catch(()=>{});
+let streetModels, modelRequest;
+function loadStreetModels(){
+  return modelRequest ??= import("./vendor/loaders/GLTFLoader.js").then(async ({GLTFLoader})=>{
+    const loader=new GLTFLoader();
+    const paths=["car-kit/sedan.glb","car-kit/taxi.glb","car-kit/van.glb","street_lamp_01/street_lamp_01.gltf"];
+    streetModels=await Promise.all(paths.map(async (path,i)=>{
+      try{
+        const {scene}=await loader.loadAsync(new URL(path,assets).href);
+        const bounds=new T.Box3().setFromObject(scene), size=bounds.getSize(new T.Vector3()), center=bounds.getCenter(new T.Vector3());
+        const scale=i===3 ? 1.48/size.y : .39/size.z;
+        const model=new T.Group();
+        scene.scale.setScalar(scale);
+        scene.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+        if(i===3)scene.traverse(o=>{
+          if(o.isMesh)for(const m of [].concat(o.material))if(m.name.endsWith("_bulb")){
+            m.emissive.set(0xffbc83);m.emissiveIntensity=2.1;
+          }
+        });
+        model.add(scene);
+        return model;
+      }catch{return null;}
+    }));
+  }).catch(()=>{});
+}
 const hTexture=texture(64,64,(g,w,h)=>{
   g.fillStyle="#35313d";g.fillRect(0,0,w,h);
   g.strokeStyle="#d6cda6";g.lineWidth=2;g.strokeRect(3,3,58,58);
@@ -92,6 +121,35 @@ const shadowTexture=texture(64,64,(g)=>{
 });
 const shadowMat=new T.MeshBasicMaterial({map:shadowTexture,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
 const plane=new T.PlaneGeometry(1,1);
+const waterShape=new T.CircleGeometry(1,18);
+const lightCone=new T.CylinderGeometry(.035,.39,1,16,1,true);
+const beamMaterial=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+  vertexShader:`
+    varying vec2 beamUv;
+    varying vec3 beamNormal, viewVector;
+    void main(){
+      beamUv=uv;
+      vec4 vertex=vec4(position,1.);
+      vec3 n=normal;
+      #ifdef USE_INSTANCING
+        vertex=instanceMatrix*vertex;
+        n=mat3(instanceMatrix)*n;
+      #endif
+      vec4 p=modelViewMatrix*vertex;
+      beamNormal=normalize(normalMatrix*n);
+      viewVector=-p.xyz;
+      gl_Position=projectionMatrix*p;
+    }`,
+  fragmentShader:`
+    varying vec2 beamUv;
+    varying vec3 beamNormal, viewVector;
+    void main(){
+      float facing=abs(dot(normalize(beamNormal),normalize(viewVector)));
+      float fade=sin(beamUv.y*3.14159)*(.4+.6*beamUv.y);
+      gl_FragColor=vec4(1.,.62,.3,.085*fade*facing);
+    }`,
+});
 const rotorDisc=new T.CircleGeometry(.136,24);
 const rotorBlur=new T.MeshBasicMaterial({color:0xbfb9ad,transparent:true,opacity:.18,depthWrite:false,side:T.DoubleSide});
 const lampPool=new T.MeshBasicMaterial({color:0xffc27e,map:texture(32,32,g=>{
@@ -104,6 +162,20 @@ const skyTexture=texture(4,128,(g,w,h)=>{
   gradient.addColorStop(0,"#222338");gradient.addColorStop(.55,"#675270");gradient.addColorStop(1,"#e0a27c");
   g.fillStyle=gradient;g.fillRect(0,0,w,h);
 });
+const skyline=[0x393343,0x47404c,0x55505a].map(c=>new T.MeshBasicMaterial({color:c}));
+function outskirts(city,n){
+  const mid=(n-1)/2;
+  for(let side=0;side<4;side++)for(let i=0;i<n*2;i++){
+    const offset=(i-n)*1.16, distance=n*.82+noise(i,side,6)*4;
+    const h=1.4+noise(i,side,9)*5.7;
+    box(city,skyline[side%3],mid+(side%2?offset:(side===0?-distance:distance)),h/2-.6,
+      mid+(side%2?(side===1?-distance:distance):offset),.88,h,.9);
+  }
+}
+const storefronts=["CAFÉ","TALLER","MERCADO"].map(text=>material(0xffffff,{map:texture(128,32,(g,w,h)=>{
+  g.fillStyle="#332623";g.fillRect(0,0,w,h);g.fillStyle="#e6ca9b";g.font="bold 18px sans-serif";g.textAlign="center";g.fillText(text,w/2,23);
+}),emissive:0x5e421e,emissiveIntensity:.28}));
+const curtain=material(0xa3765f,{emissive:0x8c4f2f,emissiveIntensity:.27});
 function building(city,x,z,h,seed) {
   const wall=facade[seed%2], top=paint.base;
   box(city,wall,x,h/2,z,.89,h,.88,true);
@@ -115,6 +187,7 @@ function building(city,x,z,h,seed) {
       const pane=paint.interior[lit>.61 ? 1+(lit>.82) : 0];
       box(city,paint.frame,x+a,y,z+side*.442,.145,.23,.015);
       box(city,pane,x+a,y,z+side*.453,.103,.17,.01);
+      if(lit>.69)box(city,curtain,x+a-.035,y+.01,z+side*.46,.029,.146,.006);
       box(city,paint.frame,x+a,y,z+side*.464,.009,.175,.008);
       box(city,paint.sidewalk,x+a,y-.116,z+side*.459,.165,.024,.046);
       box(city,paint.frame,x+side*.448,y,z+a,.015,.23,.145);
@@ -129,6 +202,17 @@ function building(city,x,z,h,seed) {
   }
   box(city,paint.sidewalk,x,h-.035,z,.956,.042,.947,true);
   box(city,top,x,h+.04,z,.9,.09,.9,true);
+  if(seed%3===1){
+    box(city,wall,x-.11,h+.19,z,.53,.29,.57,true);
+    box(city,top,x-.11,h+.35,z,.57,.045,.62);
+  }
+  if(seed%2===0){
+    box(city,paint.interior[1],x,.17,z+.446,.57,.26,.023);
+    mesh(city,plane,storefronts[seed/2],x,.349,z+.486,.56,.10,1);
+    const awning=box(city,paint.pole,x,.294,z+.51,.62,.031,.17);
+    awning.rotation.x=.26;
+    for(const a of [-.29,0,.29])box(city,paint.frame,x+a,.17,z+.465,.026,.28,.018);
+  }
   for(const s of [-1,1]){
     box(city,paint.silver,x+s*.403,h+.09,z,.045,.09,.85);
     box(city,paint.silver,x,h+.09,z+s*.403,.85,.09,.045);
@@ -153,14 +237,27 @@ function car(city,x,z,variant) {
     box(city,paint.red,x+s*.053,.093,z+.174,.04,.026,.009);
   }
 }
-function wires(city,x,z) {
+function vehicle(parent,variant){
+  const group=new T.Group();parent.add(group);
+  if(streetModels?.[variant])group.add(streetModels[variant].clone());
+  else car(group,0,0,variant);
+  return group;
+}
+function wires(city,props,x,z,useLampModels) {
   for(const s of [-1,1]){
     const at=x+s*.447;
     mesh(city,cylinder,paint.pole,at,.8,z,.027,1.6,.027,true);
     box(city,paint.iron,at,1.54,z,.075,.038,.29);
-    box(city,paint.iron,at-s*.088,1.4,z,.18,.027,.031);
-    box(city,paint.light,at-s*.164,1.385,z,.083,.028,.067);
-    const pool=mesh(city,plane,lampPool,at-s*.18,.011,z,.84,1.10,1);pool.rotation.x=-Math.PI/2;
+    if(useLampModels&&streetModels?.[3]){
+      const lamp=streetModels[3].clone();lamp.position.set(at-s*.12,0,z-.16);
+      lamp.rotation.y=s*Math.PI/2;props.add(lamp);
+    }else{
+      mesh(city,cylinder,paint.iron,at-s*.08,.68,z-.16,.013,1.35,.013);
+      box(city,paint.iron,at-s*.147,1.4,z-.16,.153,.027,.031);
+      box(city,paint.light,at-s*.224,1.385,z-.16,.083,.028,.067);
+    }
+    mesh(city,lightCone,beamMaterial,at-s*.24,.67,z-.16,1,1.35,1);
+    const pool=mesh(city,plane,lampPool,at-s*.24,.011,z-.16,.84,1.10,1);pool.rotation.x=-Math.PI/2;
   }
   for(const dz of [-.1,0,.1]){
     const pts=[];
@@ -170,10 +267,13 @@ function wires(city,x,z) {
     line(city,pts,0x27202d);
   }
 }
-function cityBlock(root, scene, colors) {
+function cityBlock(root, scene, colors, useLampModels) {
   const n=scene.size, blocked=new Set(scene.static.map(([x,y])=>x+":"+y));
-  const ground=new T.Group(), index=(x,y)=>[x,n-1-y];root.add(ground);
+  const ground=new T.Group(), props=new T.Group(), index=(x,y)=>[x,n-1-y];root.add(ground,props);
   const goals=new Set(scene.goals.map(p=>p.join(":")));
+  const free=(x,y)=>y<n&&!blocked.has(x+":"+y)&&!goals.has(x+":"+y);
+  const traffic=[], water=[];
+  outskirts(ground,n);
   for(let x=0;x<n;x++)for(let y=0;y<n;y++){
     const [,z]=index(x,y), onStreet=!blocked.has(x+":"+y);
     box(ground,onStreet?asphalt:paint.lot,x,-.04,z,1.004,.08,1.004);
@@ -187,10 +287,22 @@ function cityBlock(root, scene, colors) {
     const main=x===Math.floor(n/2)||x===Math.floor(n/2)-2;
     if(main){
       for(const s of [-1,1])box(ground,paint.stripe,x+s*.018,.006,z,.012,.01,.89);
-      if(!goals.has(x+":"+y)&&noise(x,y,2)>.62)car(ground,x+.28,z+.11,(x+y)%3);
-      if(y%4===1)wires(ground,x,z-.4);
+      if(free(x,y)&&noise(x,y,2)>.62)vehicle(props,(x+y)%3).position.set(x+.30,0,z+.11);
+      if(y%4===1)wires(ground,props,x,z-.3,useLampModels);
     }else if(noise(x,y,4)>.57)box(ground,paint.white,x,.004,z,.012,.008,.32);
     if(noise(x,y,5)>.88&&!goals.has(x+":"+y))mesh(ground,cylinder,paint.iron,x+.17,.002,z-.21,.10,.009,.10);
+    if(free(x,y)&&noise(x,y,8)>.75){
+      const patch=mesh(ground,waterShape,puddle,x+.12,.003,z-.12,.13+noise(x,y,12)*.13,.30,1);
+      patch.rotation.x=-Math.PI/2;water.push([patch.position.x,patch.position.z]);
+    }
+  }
+  for(const x of [Math.floor(n/2),Math.floor(n/2)-2]){
+    let start=0;
+    for(let end=0;end<=n;end++){
+      if(free(x,end))continue;
+      if(end-start>=3)traffic.push({car:vehicle(props,(x+start)%3),x:x-.22,from:n-end+.08,to:n-1-start-.08,phase:noise(x,start,4)});
+      start=end+1;
+    }
   }
   scene.goals.forEach((pos,i)=>{
     const [x,z]=index(...pos);
@@ -199,6 +311,7 @@ function cityBlock(root, scene, colors) {
     const beacon=material(colors[i%colors.length],{emissive:colors[i%colors.length],emissiveIntensity:1.5});
     for(const dx of [-.31,.31])for(const dz of [-.31,.31])mesh(ground,sphere,beacon,x+dx,.174,z+dz,.034,.024,.034);
   });
+  return {traffic,water};
 }
 function drone(parent,color) {
   const model=new T.Group(), rotors=[], discs=[];parent.add(model);
@@ -229,6 +342,7 @@ function drone(parent,color) {
   mesh(model,sphere,paint.glass,0,-.079,-.214,.046,.040,.029);
   mesh(model,sphere,paint.silver,0,-.081,-.233,.027,.027,.011);
   mesh(model,sphere,paint.glass,0,-.081,-.241,.018,.018,.009);
+  const downlight=mesh(model,lightCone,beamMaterial,0,-.52,-.08,.65,.85,.65);
   const marker=mesh(parent,rim,new T.MeshBasicMaterial({color,transparent:true,opacity:.74,depthTest:false,depthWrite:false}),0,0,0,.38,.38,.38);
   marker.rotation.x=-Math.PI/2;marker.renderOrder=10;
   const shadow=mesh(parent,plane,shadowMat,0,.012,0,.82,.68,1);shadow.rotation.x=-Math.PI/2;
@@ -245,7 +359,7 @@ function drone(parent,color) {
     new T.BufferAttribute(new Float32Array(6),3).setUsage(T.DynamicDrawUsage)),
     new T.LineBasicMaterial({color,depthTest:false,depthWrite:false,transparent:true,opacity:.67}));
   estimateLink.frustumCulled=false;estimateLink.renderOrder=11;estimateLink.visible=false;parent.add(estimateLink);
-  return {model,shell,silhouette,rotors,discs,marker,shadow,lidar,trail,estimate,estimateLink,lastPath:null,lastLength:-1,color};
+  return {model,shell,silhouette,rotors,discs,downlight,marker,shadow,lidar,trail,estimate,estimateLink,lastPath:null,lastLength:-1,color};
 }
 function bird(parent){
   const model=new T.Group();parent.add(model);
@@ -297,10 +411,25 @@ function setup(target, canvas){
   world.add(sun,sun.target);
   const v={renderer,world,camera,controls,city,airborne,sun,canvas,target,software,halfFloat,auto:"medium"};
   assetsReady.then(results=>{
-    if(halfFloat){world.environment=results.at(-1);world.environmentIntensity=.53;}
+    const hdr=results.at(-1);
+    world.background=hdr;world.backgroundIntensity=.29;world.backgroundRotation.y=2.15;
+    if(halfFloat){
+      world.backgroundBlurriness=.035;
+      world.environment=hdr;world.environmentIntensity=.56;world.environmentRotation.y=2.15;
+    }
     if(!target.hidden)render(v);
   },()=>{});
-  controls.addEventListener("change",()=>{if(!v.updating&&!target.hidden)render(v);});
+  loadStreetModels().then(()=>{
+    if(!target.hidden&&v.lastFrame)draw(canvas,...v.lastFrame);
+  });
+  controls.enableDamping=true;controls.dampingFactor=.13;
+  controls.addEventListener("change",()=>{
+    if(v.updating||target.hidden||v.orbitFrame)return;
+    v.orbitFrame=requestAnimationFrame(()=>{
+      v.orbitFrame=0;
+      if(!target.hidden&&controls.enabled){controls.update();render(v);}
+    });
+  });
   return v;
 }
 function configure(v){
@@ -319,6 +448,8 @@ function configure(v){
     for(const pass of v.composer.passes)pass.dispose();
     v.composer.dispose();v.composer=null;
   }
+  v.bokeh=null;v.film=null;
+  if(v.reflection)v.reflection.visible=level==="high"&&v.halfFloat;
   if(level!=="low"&&v.halfFloat){
     const composer=new EffectComposer(renderer);
     composer.addPass(new RenderPass(world,camera));
@@ -326,9 +457,25 @@ function configure(v){
       const ao=new SSAOPass(world,camera,canvas.width,canvas.height,12);
       ao.kernelRadius=7;ao.minDistance=.003;ao.maxDistance=.24;composer.addPass(ao);
     }
-    composer.addPass(new UnrealBloomPass(new T.Vector2(canvas.width,canvas.height),.27,.35,1.05));
+    composer.addPass(new UnrealBloomPass(new T.Vector2(canvas.width,canvas.height),.18,.27,1.4));
+    if(level==="high"){
+      v.bokeh=new BokehPass(world,camera,{aperture:.004,maxblur:.004});composer.addPass(v.bokeh);
+    }
     composer.addPass(new OutputPass());
     composer.addPass(new FXAAPass());
+    if(level==="high"){
+      v.film=new ShaderPass({
+        uniforms:{tDiffuse:{value:null},time:{value:0}},
+        vertexShader:"varying vec2 uvFilm; void main(){uvFilm=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+        fragmentShader:`uniform sampler2D tDiffuse;uniform float time;varying vec2 uvFilm;
+          void main(){
+            vec4 c=texture2D(tDiffuse,uvFilm);vec2 p=uvFilm-.5;
+            float grain=fract(sin(dot(gl_FragCoord.xy+time,vec2(12.9898,78.233)))*43758.5453)-.5;
+            gl_FragColor=vec4(c.rgb*(1.-.31*dot(p,p))+grain*.024,c.a);
+          }`
+      });
+      composer.addPass(v.film);
+    }
     v.composer=composer;
   }
 }
@@ -367,17 +514,54 @@ function probe(v){
     // Reserve half of the frame budget for the other comparison panel.
     const fps=frames*500/elapsed;
     v.auto=fps>55?"high":fps>35?"medium":"low";
-    try{configure(v);render(v);}catch{fail(v.canvas);}
+    draw(v.canvas,...v.lastFrame);
   }
   requestAnimationFrame(sample);
 }
-function cameraMode(v, top) {
+const cameraSetting=()=>document.getElementById("flight-camera")?.value||"chase";
+const eye=new T.Vector3(), aim=new T.Vector3(), center=new T.Vector3();
+function updateCamera(v,now){
+  const mode=cameraSetting(), changed=v.mode!==mode;
   const n=v.size, mid=(n-1)/2, {camera,controls}=v;
-  controls.target.set(top?mid:v.avenue,top?0:.6,top?mid:mid*.9);
-  controls.maxPolarAngle=top?Math.PI/2:Math.PI*.48;
-  if(top)camera.position.set(mid,n*1.54,mid+.001);
-  else camera.position.set(v.avenue+.25,Math.max(3.0,n*.36),n-.25);
-  controls.update();
+  v.mode=mode;controls.enabled=mode==="orbit"||mode==="top";
+  if(changed){camera.fov=mode==="fpv"?68:mode==="chase"?58:50;camera.updateProjectionMatrix();}
+  const first=v.drones[0], yaw=first.model.rotation.y;
+  center.set(0,0,0);
+  for(const d of v.drones)center.add(d.model.position);
+  center.divideScalar(v.drones.length);
+  if(mode==="fpv"){
+    eye.copy(first.model.position);eye.y+=.10;
+    let direction=yaw;
+    for(const turn of [0,Math.PI/2,-Math.PI/2,Math.PI]){
+      const angle=yaw+turn, x=Math.round(eye.x-Math.sin(angle)), y=Math.round(n-1-eye.z+Math.cos(angle));
+      if(x>=0&&x<n&&y>=0&&y<n&&!v.occupied.has(x+":"+y)){direction=angle;break;}
+    }
+    aim.set(eye.x-Math.sin(direction)*3,eye.y-.28,eye.z-Math.cos(direction)*3);
+  }else if(mode==="chase"){
+    const farthest=Math.max(...v.drones.map(d=>d.model.position.z));
+    eye.set(mix(v.avenue,center.x,.60),Math.max(2.7,center.y+1.25),farthest+Math.max(2.6,n*.19));
+    if(v.occupied.has(Math.round(eye.x)+":"+Math.round(n-1-eye.z)))eye.y=Math.max(eye.y,4.25);
+    aim.copy(center);aim.y-=.55;aim.z-=n*.10;
+  }else if(changed){
+    controls.target.set(mid,0,mid);
+    controls.maxPolarAngle=mode==="top"?Math.PI/2:Math.PI*.48;
+    if(mode==="top")camera.position.set(mid,n*1.54,mid+.001);
+    else camera.position.set(mid+n*.28,n*.76,mid+n*.78);
+    controls.update();
+  }
+  if(!controls.enabled){
+    const alpha=changed||!v.cameraTime||reducedMotion.matches ? 1 :
+      Math.max(.06,1-Math.exp(-Math.max(0,now-v.cameraTime)/135));
+    camera.position.lerp(eye,alpha);controls.target.lerp(aim,alpha);
+    camera.lookAt(controls.target);
+  }
+  v.cameraTime=now;
+  first.model.visible=mode!=="fpv";first.marker.visible=mode!=="fpv";
+  if(v.bokeh){
+    v.bokeh.enabled=mode!=="top";
+    v.bokeh.uniforms.focus.value=mode==="fpv"?4:camera.position.distanceTo(center);
+  }
+  if(v.film)v.film.uniforms.time.value=Math.floor(now/45)%100;
 }
 function rebuild(v,scene,frame,colors){
   v.city.traverse(o=>{
@@ -391,23 +575,40 @@ function rebuild(v,scene,frame,colors){
     d.trail.geometry.dispose();d.trail.material.dispose();
     d.estimate.material.dispose();d.estimateLink.geometry.dispose();d.estimateLink.material.dispose();
   }
+  if(v.reflection){v.reflection.dispose();v.reflection=null;}
   v.city.clear();v.airborne.clear();
   v.blocks=scene.static;v.goals=scene.goals;v.size=scene.size;
   const n=v.size,mid=(n-1)/2;
   const occupied=new Set(scene.static.map(([x,y])=>x+":"+y));
+  v.occupied=occupied;
   const avenues=[Math.floor(n/2),Math.floor(n/2)-2];
   v.avenue=avenues.reduce((best,x)=>{
     const count=col=>Array.from({length:Math.ceil(n/2)},(_,y)=>occupied.has(col+":"+y)).filter(Boolean).length;
     return count(x)<count(best)?x:best;
   });
-  cityBlock(v.city,scene,colors);batchCity(v.city.children[0]);
+  const {traffic,water}=cityBlock(v.city,scene,colors,v.level!=="low");batchCity(v.city.children[0]);
+  v.traffic=traffic;v.streetModels=streetModels;
+  v.usesLampModels=v.level!=="low";
+  if(water.length&&v.halfFloat){
+    const [x,z]=water.reduce((a,b)=>Math.abs(b[0]-v.avenue)<Math.abs(a[0]-v.avenue)?b:a);
+    const mirror=new Reflector(waterShape,{color:0x706775,textureWidth:256,textureHeight:256,multisample:0});
+    const material=mirror.material;
+    material.fragmentShader=material.fragmentShader.replace("blendOverlay( base.rgb, color ), 1.0","blendOverlay( base.rgb, color ), .29");
+    material.transparent=true;material.depthWrite=false;
+    const reflect=mirror.onBeforeRender;
+    mirror.onBeforeRender=function(renderer,scene,...args){
+      if(!scene.overrideMaterial)reflect.call(this,renderer,scene,...args);
+    };
+    mirror.position.set(x,.004,z);mirror.scale.set(.15,.26,1);mirror.rotation.x=-Math.PI/2;
+    mirror.visible=v.level==="high";v.city.add(mirror);v.reflection=mirror;
+  }
   v.drones=frame.p.map((_,i)=>drone(v.airborne,colors[i%colors.length]));
   v.birds=frame.d.map(()=>bird(v.airborne));
   v.sun.position.set(-n*.65,n*.88,n*.10);v.sun.target.position.set(mid,0,mid);
   Object.assign(v.sun.shadow.camera,{left:-n,right:n,top:n,bottom:-n,far:n*4});
   v.sun.shadow.camera.updateProjectionMatrix();
   v.renderer.shadowMap.needsUpdate=true;
-  cameraMode(v,v.top);
+  v.mode=null;
 }
 function faceHeading(path,end){
   for(let i=end;i>0;i--){
@@ -431,6 +632,7 @@ function draw(canvas,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
   }
   v.updating=true;
   try{
+    v.lastFrame=[scene,frame,prev,paths,colors,fraction,now,radius,contact,length];
     drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,length);
     if(!render(v))return false;
     v.target.hidden=false;canvas.hidden=true;
@@ -444,7 +646,8 @@ function draw(canvas,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
 }
 function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,length){
   configure(v);
-  if(v.blocks!==scene.static||v.goals!==scene.goals)rebuild(v,scene,frame,colors);
+  if(v.blocks!==scene.static||v.goals!==scene.goals||v.streetModels!==streetModels||
+    (streetModels?.[3]&&v.usesLampModels!==(v.level!=="low")))rebuild(v,scene,frame,colors);
   const u=fraction*fraction*(3-2*fraction), n=v.size;
   const xz=(a,b)=>[mix(a[0],b[0],u),n-1-mix(a[1],b[1],u)];
   v.drones.forEach((d,i)=>{
@@ -455,6 +658,7 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     d.model.rotation.set(0,a+delta*u,Math.sin(u*Math.PI)*delta*.12,"YXZ");
     d.rotors.forEach((r,j)=>r.rotation.y=arrived?j:now*(j%2 ? .048 : -.048));
     d.discs.forEach(disc=>disc.visible=!arrived);
+    d.downlight.visible=!arrived&&v.level!=="low";
     d.marker.position.set(x,h-.14,z); d.marker.material.color.set(frame.hit?.[i]?0xff5036:d.color);
     d.marker.material.opacity=frame.hit?.[i]?1:.65;
     d.marker.scale.setScalar(frame.hit?.[i] ? .48 : .35);
@@ -474,6 +678,12 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     }
     const positions=d.trail.geometry.attributes.position;positions.setXYZ(length-1,x,.075+length*1e-5,z);positions.needsUpdate=true;
   });
+  for(const {car,x,from,to,phase} of v.traffic){
+    const progress=(now*.00012+phase)%2;
+    car.position.set(x,0,mix(from,to,1-Math.abs(progress-1)));
+    car.rotation.y=progress<1?0:Math.PI;
+  }
+  updateCamera(v,now);
   v.birds.forEach(({model,wings},i)=>{
     const p=frame.d[i],a=prev.d[i]||p,[x,z]=xz(a,p);
     model.position.set(x,1.7+.14*Math.sin(now/210+i),z);
@@ -487,9 +697,6 @@ function show2D(canvas) {
   if(target?.classList.contains("flight3d"))target.hidden=true;
   canvas.hidden=false;
 }
-function topView(canvas,top){
-  const v=views.get(canvas);
-  if(v){v.top=top;cameraMode(v,top);}
-}
-window.Vuelo3D={draw,show2D,topView,available:canvas=>Boolean(views.get(canvas)),
+window.Vuelo3D={draw,show2D,available:canvas=>Boolean(views.get(canvas)),
+  loading:()=>Promise.allSettled([assetsReady,loadStreetModels()]),
   supportsPostprocessing:canvas=>Boolean(views.get(canvas)?.halfFloat)};
