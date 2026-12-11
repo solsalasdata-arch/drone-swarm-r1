@@ -52,7 +52,7 @@ python train_mappo.py --scenario colaborativo --critic local
 
 # Evaluación (100 episodios por escenario) → runs/eval/<corrida>/ (no modifica results/)
 python evaluate.py
-python evaluate_seeds.py --allow-partial    # faltan IPPO s1/s2 en los modelos publicados
+python evaluate_seeds.py --dynamics reactiva-v1  # comparación publicada de semillas
 python evaluate.py --scenarios dinamico --episodes 5 --allow-partial
 
 # Visualización

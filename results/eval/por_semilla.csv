@@ -41,3 +41,12 @@ mappo_mapa_colaborativo,1,no_visto_enjambre,0.78,1.27,43.93
 mappo_mapa_colaborativo,2,colaborativo,0.94,1.17,33.5
 mappo_mapa_colaborativo,2,show_luces,0.79,0.99,45.11
 mappo_mapa_colaborativo,2,no_visto_enjambre,0.81,1.67,39.77
+ippo_colaborativo,0,colaborativo,0.8,0.88,39.91
+ippo_colaborativo,0,show_luces,0.76,2.18,47.28
+ippo_colaborativo,0,no_visto_enjambre,0.74,2.94,44.06
+ippo_colaborativo,1,colaborativo,0.85,1.18,39.93
+ippo_colaborativo,1,show_luces,0.65,1.9,47.71
+ippo_colaborativo,1,no_visto_enjambre,0.71,3.23,45.25
+ippo_colaborativo,2,colaborativo,0.86,1.47,36.47
+ippo_colaborativo,2,show_luces,0.64,1.84,46.65
+ippo_colaborativo,2,no_visto_enjambre,0.68,2.25,48.27
