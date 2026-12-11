@@ -179,7 +179,14 @@ function drone(parent,color) {
   const outline=new T.Line(lidarShape,lidarMat);outline.computeLineDistances();lidar.add(outline);parent.add(lidar);
   const trail=new T.Line(new T.BufferGeometry(),new T.LineBasicMaterial({color,transparent:true,opacity:.85}));
   trail.frustumCulled=false;parent.add(trail);
-  return {model,rotors,marker,shadow,lidar,trail,lastPath:null,lastLength:-1,color};
+  const estimateMat=new T.MeshBasicMaterial({color,depthTest:false,depthWrite:false,transparent:true,opacity:.82});
+  const estimate=mesh(parent,rim,estimateMat,0,.033,0,.19,.19,.19);
+  estimate.rotation.x=-Math.PI/2;estimate.renderOrder=11;estimate.visible=false;
+  const estimateLink=new T.Line(new T.BufferGeometry().setAttribute("position",
+    new T.BufferAttribute(new Float32Array(6),3).setUsage(T.DynamicDrawUsage)),
+    new T.LineBasicMaterial({color,depthTest:false,depthWrite:false,transparent:true,opacity:.67}));
+  estimateLink.frustumCulled=false;estimateLink.renderOrder=11;estimateLink.visible=false;parent.add(estimateLink);
+  return {model,rotors,marker,shadow,lidar,trail,estimate,estimateLink,lastPath:null,lastLength:-1,color};
 }
 function bird(parent){
   const model=new T.Group();parent.add(model);
@@ -252,6 +259,7 @@ function rebuild(v,scene,frame,colors){
     d.model.children[0].material.dispose();d.marker.material.dispose();
     d.lidar.children[0].geometry.dispose();d.lidar.children[0].material.dispose();
     d.trail.geometry.dispose();d.trail.material.dispose();
+    d.estimate.material.dispose();d.estimateLink.geometry.dispose();d.estimateLink.material.dispose();
   }
   v.city.clear();v.airborne.clear();
   v.blocks=scene.static;v.goals=scene.goals;v.size=scene.size;
@@ -300,6 +308,13 @@ function draw(canvas,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     d.marker.position.set(x,h-.14,z); d.marker.material.color.set(frame.hit?.[i]?0xff5036:d.color);
     d.marker.material.opacity=frame.hit?.[i]?1:.65;
     d.marker.scale.setScalar(frame.hit?.[i] ? .48 : .35);
+    const [ex,ez]=xz(prev.e[i],frame.e[i]);
+    d.estimate.visible=d.estimateLink.visible=Math.hypot(ex-x,ez-z)>1e-5;
+    if(d.estimate.visible){
+      d.estimate.position.set(ex,.033,ez);
+      const positions=d.estimateLink.geometry.attributes.position;
+      positions.setXYZ(0,ex,.033,ez);positions.setXYZ(1,x,h-.14,z);positions.needsUpdate=true;
+    }
     d.shadow.position.set(x+.15,.017,z+.11); d.shadow.visible=!arrived;
     d.lidar.visible=!arrived&&radius!==null;d.lidar.position.set(x,.055,z);d.lidar.scale.setScalar((radius??0)+.5);
     if(d.lastPath!==path||d.lastLength!==length){
