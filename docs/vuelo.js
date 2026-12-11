@@ -251,13 +251,13 @@
   }
   function enable3D(update, ready) {
     const select=document.getElementById("view"), button=document.getElementById("top");
-    const notice=document.getElementById("flight-notice");
+    const notice=document.getElementById("flight-notice"), quality=document.getElementById("flight-quality");
     let failed=false;
     function fallback(message) {
       failed=true;
       select.querySelector('option[value="3d"]').disabled=true;
       if(select.value==="3d")select.value="flight";
-      notice.textContent=message;notice.hidden=false;button.disabled=true;
+      notice.textContent=message;notice.hidden=false;button.disabled=true;quality.disabled=true;
       update();
     }
     const unavailable=()=>fallback("Vuelo 3D no está disponible (se necesita WebGL 2). Mostrando Vuelo 2D.");
@@ -268,8 +268,10 @@
         unavailable();return;
       }
       button.disabled=!active || !ready();
+      quality.disabled=button.disabled;
     }
     select.onchange=refresh;
+    quality.onchange=refresh;
     document.addEventListener("flight3dfallback",unavailable);
     if(location.protocol==="file:"){
       fallback("Vuelo 3D requiere servir docs/ por HTTP: python -m http.server -d docs");
