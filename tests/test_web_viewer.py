@@ -83,3 +83,167 @@ assert.equal(options['option[value="high"]'].textContent, 'Alta');
 assert.equal(options['option[value="medium"]'].textContent, 'Media');
 """
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
+
+
+def test_chase_excludes_a_landing_drone_only_after_touchdown(node):
+    script = """
+const assert = require('node:assert/strict');
+const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const drawCode = source.slice(source.indexOf('function drawFrame('), source.indexOf('function show2D('));
+let landed;
+const drawFrame = new Function('configure','streetModels','updateCamera',
+  drawCode + '\\nreturn drawFrame;')(() => {}, undefined, (_view,_now,flags) => { landed = flags; });
+const blocks = [], goals = [];
+const scene = {static: blocks, goals};
+const view = {blocks, goals, drones: [], birds: [], traffic: [], target: {classList: {toggle() {}}}};
+const prev = {r: [0,0,1]}, frame = {r: [0,1,1]};
+drawFrame(view,scene,frame,prev,null,null,.5);
+assert.deepEqual(landed.map(Boolean), [false,false,true]);
+drawFrame(view,scene,frame,prev,null,null,1);
+assert.deepEqual(landed.map(Boolean), [false,true,true]);
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo3d.js")], check=True)
+
+
+@pytest.mark.parametrize("extension", ["none", "EXT_color_buffer_float", "EXT_color_buffer_half_float"])
+def test_hdr_sky_requires_float_render_targets(extension, node):
+    script = r"""
+const assert = require('node:assert/strict');
+const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const extension = process.argv[2];
+class Renderer {
+  shadowMap = {};
+  getContext() { return {getExtension: name => name === extension ? {} : null}; }
+}
+class Scene {
+  environment = null;
+  backgroundRotation = {};
+  environmentRotation = {};
+  add() {}
+}
+class Sun { shadow = {}; }
+class OrbitControls { addEventListener() {} }
+class Stub {}
+const T = {WebGLRenderer: Renderer, Scene, FogExp2: Stub, PerspectiveCamera: Stub,
+  Group: Stub, HemisphereLight: Stub, DirectionalLight: Sun};
+const skyTexture = {}, hdr = {};
+const assetsReady = Promise.resolve([hdr]);
+const setupCode = source.slice(source.indexOf('function setup('), source.indexOf('function configure('));
+const setup = new Function('T','OrbitControls','skyTexture','assetsReady','loadStreetModels',
+  setupCode + '\nreturn setup;')(T, OrbitControls, skyTexture, assetsReady, () => Promise.resolve());
+const {world} = setup({hidden: true}, {width: 1, height: 1});
+assert.equal(world.background, skyTexture);
+assetsReady.then(() => {
+  assert.equal(world.background, extension === 'none' ? skyTexture : hdr);
+  assert.equal(world.environment, extension === 'none' ? null : hdr);
+}).catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run(
+        [node, "-e", script, os.path.join(ROOT, "docs", "vuelo3d.js"), extension], check=True
+    )
+
+
+def test_chase_frames_active_drones_after_damping(node):
+    script = r"""
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {pathToFileURL} = require('node:url');
+const docs = process.argv[1];
+(async () => {
+  const T = await import(pathToFileURL(docs + '/vendor/three.module.min.js'));
+  const source = readFileSync(docs + '/vuelo3d.js', 'utf8');
+  const cameraCode = source.slice(source.indexOf('const cameraSetting'), source.indexOf('function rebuild'));
+  const {updateCamera: update, clearChase} = new Function('T', 'cameraLooks', 'document', 'mix', 'reducedMotion',
+    cameraCode + '\nreturn {updateCamera,clearChase};')(T, {chase: {fov: 58, near: .1}},
+      {getElementById: () => ({value: 'chase'})}, (a,b,t) => a+(b-a)*t, {matches: false});
+  const points = [[0, 1.9, 0], [10, 2, 9], [0, 1.9, 10], [10, 2, 0]];
+  const drones = points.map(() => ({
+    model: new T.Object3D(), marker: {}, estimate: {}, estimateLink: {},
+  }));
+  for (const aspect of [1, .65]) {
+    const camera = new T.PerspectiveCamera(58, aspect, .1, 120);
+    const view = {size: 12, camera, controls: {target: new T.Vector3()}, renderer: {},
+      world: {}, drones, avenue: 6, buildings: []};
+    drones.forEach(({model},i) => model.position.set(5+i*.25, 1.9, 5));
+    update(view, 100, [0,0,0,0]);
+    const compactDistance = camera.position.distanceTo(view.controls.target);
+    const wall = new T.Mesh(new T.BoxGeometry(4, 4.5, .4), new T.MeshBasicMaterial());
+    wall.position.set(5.5, 2.25, 6.5);
+    wall.updateMatrixWorld();
+    const ray = new T.Raycaster();
+    const droneIsBlocked = ({model}) => {
+      const direction = model.position.clone().sub(camera.position);
+      ray.far = direction.length();
+      ray.set(camera.position, direction.normalize());
+      return ray.intersectObject(wall).length > 0;
+    };
+    assert(drones.every(droneIsBlocked));
+    view.buildings = [{meshes: [wall], bounds: new T.Box3().setFromObject(wall)}];
+    update(view, 116, [0,0,0,0]);
+    assert(!drones.some(droneIsBlocked));
+    view.buildings = [];
+    drones.forEach(({model},i) => model.position.set(...points[i]));
+    update(view, 132, [0,0,0,0]);
+    assert(camera.position.distanceTo(view.controls.target) > compactDistance);
+    camera.updateMatrixWorld();
+    for (const {model} of drones)
+      for (const x of [-.48,.48]) for (const y of [-.48,.48]) for (const z of [-.48,.48]) {
+        const p = new T.Vector3(x,y,z).add(model.position).project(camera);
+        assert(Math.abs(p.x) <= .861 && Math.abs(p.y) <= .861 && Math.abs(p.z) < 1);
+      }
+    update(view, 900, [0,1,1,1]);
+    assert(camera.position.distanceTo(view.controls.target) < compactDistance + 1);
+    update(view, 1000, [1,1,1,1]);
+    assert(camera.position.toArray().every(Number.isFinite));
+    const ring = [];
+    for (const [x,z,w,d] of [[6,4.35,5,.2],[6,5.65,5,.2],[4.35,5,.2,1.5],[7.65,5,.2,1.5]]) {
+      const mesh = new T.Mesh(new T.BoxGeometry(w,6,d),new T.MeshBasicMaterial());
+      mesh.position.set(x,3,z);
+      mesh.updateMatrixWorld();
+      ring.push({meshes:[mesh],bounds:new T.Box3().setFromObject(mesh)});
+    }
+    drones.forEach(({model},i) => model.position.set(5+i*.25, 1.9, 5));
+    const bounds = new T.Box3().setFromPoints(drones.map(d => d.model.position)).expandByScalar(.48);
+    const target = bounds.getCenter(new T.Vector3());
+    camera.position.copy(target).add(new T.Vector3(0,1,4));
+    clearChase(camera.position,target,bounds,camera,drones,ring,0);
+    const offset = camera.position.clone().sub(target);
+    assert(Math.atan2(offset.y,Math.hypot(offset.x,offset.z)) > T.MathUtils.degToRad(80));
+    for (const {model} of drones) {
+      const direction = model.position.clone().sub(camera.position);
+      ray.far = direction.length();
+      ray.set(camera.position, direction.normalize());
+      assert.equal(ray.intersectObjects(ring.flatMap(item => item.meshes)).length, 0);
+    }
+  }
+})().catch(error => { console.error(error); process.exitCode = 1; });
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
+
+
+def test_overhead_shortcut_restores_previous_camera(node):
+    script = """
+const assert = require('node:assert/strict');
+const attrs = {};
+const elements = {
+  view: {value: '3d', querySelector: () => ({})},
+  top: {setAttribute: (key, value) => attrs[key] = value},
+  'flight-quality': {},
+  'flight-camera': {value: 'orbit'},
+  'flight-notice': {},
+};
+global.window = {};
+global.document = {getElementById: id => elements[id], addEventListener() {}};
+global.location = {protocol: 'http:'};
+require(process.argv[1]);
+let updates = 0;
+window.Vuelo.enable3D(() => updates++, () => true);
+elements.top.onclick();
+assert.equal(elements['flight-camera'].value, 'top');
+assert.equal(attrs['aria-pressed'], 'true');
+elements.top.onclick();
+assert.equal(elements['flight-camera'].value, 'orbit');
+assert.equal(attrs['aria-pressed'], 'false');
+assert.equal(updates, 2);
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)

@@ -9,6 +9,10 @@ See [Poly Haven's license terms](https://polyhaven.com/license).
 - [Asphalt 02](https://polyhaven.com/a/asphalt_02)
 - [Concrete Pavement](https://polyhaven.com/a/concrete_pavement)
 - [Sunset Fairway](https://polyhaven.com/a/sunset_fairway)
+- [Street Lamp 01](https://polyhaven.com/a/street_lamp_01), glTF with 1K texture maps
+- [Car Kit 3.1](https://kenney.nl/assets/car-kit) by Kenney: sedan, taxi and van,
+  from the [archived kit](https://github.com/Arslan12216775/kenney_car-kit).
+  See the included [CC0 license notice](car-kit/License.txt).
 
-The quadcopter, street props, and other meshes are generated in code; there is
-no externally sourced drone model.
+The quadcopters, birds, rooftop equipment and fallback street props are
+generated in code.
