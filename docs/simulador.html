@@ -83,7 +83,8 @@
       <button id="play" class="primary">Pausa</button>
       <button id="stepbtn">Un paso</button>
       <button id="restart">Reiniciar</button>
-      <label>Vista <select id="view"><option value="flight">Vuelo</option><option value="grid">Grilla clásica</option></select></label>
+      <label>Vista <select id="view"><option value="3d">Vuelo 3D</option><option value="flight">Vuelo 2D</option><option value="grid">Grilla clásica</option></select></label>
+      <button id="top" type="button" aria-pressed="false">Vista cenital</button>
     </div>
     <div id="err"></div>
   </div>
@@ -117,6 +118,8 @@
 <script src="politicas.js"></script>
 <script src="simulador.js"></script>
 <script src="vuelo.js"></script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module" src="vuelo3d.js"></script>
 <script>
 const COLORS = ["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2","#ec4647"];
 const $ = id => document.getElementById(id);
@@ -129,7 +132,7 @@ const PRESET_LABELS = { estatico:"Estático (1 dron)", dinamico:"Dinámico (1 dr
 let worlds = {}, agents = {}, playing = true, last = 0;
 let displays = {}, animateStep = false;
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const flight = () => $("view").value === "flight";
+const flight = () => $("view").value !== "grid";
 const interval = () => 1000 / +$("speed").value;
 function snapshot(w){
   return {p:w.pos.map(p => p.slice()), d:w.dyn.map(p => p.slice()), e:w.est.map(p => p.slice()),
@@ -221,9 +224,13 @@ function stats(w, statsEl){
   statsEl.innerHTML = `<span>Paso <b>${w.t}/${w.cfg.max_steps}</b></span><span>En meta <b>${done}/${w.n}</b></span><span>Colisiones <b>${cols}</b></span><span><b>${state}</b></span>`;
 }
 function drawFlight(side, fraction, now){
-  const w = worlds[side], d = displays[side];
-  if (w) Vuelo.draw($("c" + side), d.scene, d.frame, d.prev, d.paths, COLORS,
-    fraction, now, w.cfg.view_radius, d.frame.hit?.some(Boolean));
+  const w = worlds[side], d = displays[side], canvas = $("c" + side);
+  if (!w) return;
+  const data = [d.scene, d.frame, d.prev, d.paths, COLORS, fraction, now, w.cfg.view_radius, d.frame.hit?.some(Boolean)];
+  if ($("view").value !== "3d" || !window.Vuelo3D?.draw(canvas, ...data)) {
+    window.Vuelo3D?.show2D(canvas);
+    Vuelo.draw(canvas, ...data);
+  }
 }
 function draw(fraction = 1){
   for (const s of ["A","B"]) {
@@ -233,9 +240,9 @@ function draw(fraction = 1){
       if (flight()) {
         drawFlight(s, fraction, performance.now());
         Vuelo.telemetry(hud, displays[s].frame, w.t, w.cfg.max_steps, COLORS, w.timeout);
-      } else { drawOne($("c" + s), w, displays[s].paths); hud.replaceChildren(); }
+      } else { const canvas = $("c" + s); window.Vuelo3D?.show2D(canvas); drawOne(canvas, w, displays[s].paths); hud.replaceChildren(); }
       stats(w, $("s" + s));
-    } else { $("c" + s).getContext("2d").clearRect(0,0,600,600); $("s" + s).innerHTML = ""; hud.replaceChildren(); }
+    } else { const canvas = $("c" + s); window.Vuelo3D?.show2D(canvas); canvas.getContext("2d").clearRect(0,0,600,600); $("s" + s).innerHTML = ""; hud.replaceChildren(); }
   }
 }
 function loop(ts){
@@ -282,12 +289,24 @@ $("newmap").onclick = () => { $("seed").value = +$("seed").value + 1; restart();
 $("restart").onclick = restart;
 $("stepbtn").onclick = () => { playing = false; $("play").textContent = "Reproducir"; stepAll(); };
 $("play").onclick = () => { if (!playing && finished()) restart(); else { playing = !playing; last = performance.now(); animateStep = false; $("play").textContent = playing ? "Pausa" : "Reproducir"; draw(); } };
-$("view").onchange = () => { animateStep = false; draw(); };
+function updateView(){
+  animateStep = false; draw();
+  $("top").disabled = $("view").value !== "3d" || !window.Vuelo3D?.available($("cA"));
+}
+$("view").onchange = updateView;
+$("top").onclick = () => {
+  const top = $("top").getAttribute("aria-pressed") !== "true";
+  $("top").setAttribute("aria-pressed", top);
+  for (const side of ["A","B"]) window.Vuelo3D.topView($("c" + side), top);
+};
+document.addEventListener("flight3dready", updateView);
+document.addEventListener("flight3dfallback", updateView);
 $("bench").onclick = bench;
 window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => draw());
 // Verificación: cada red da en el navegador los mismos números que en PyTorch
 POL.forEach(p => { const z = new Sim.NeuralPolicy(p, 0).logits(Float32Array.from(p.test.obs)); const d = Math.max(...p.test.logits.map((v,k) => Math.abs(v - z[k]))); console.log(`${p.id}: diferencia máxima con PyTorch ${d.toExponential(1)}`); });
 loadPreset();
+$("top").disabled = !window.Vuelo3D;
 requestAnimationFrame(loop);
 </script>
 </body>

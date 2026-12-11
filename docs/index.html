@@ -49,7 +49,8 @@
     <label>Paso <input id="scrub" type="range" min="0" max="60" value="0"></label>
     <button id="play">Pausa</button>
     <button id="restart">Reiniciar</button>
-    <label>Vista <select id="view"><option value="flight">Vuelo</option><option value="grid">Grilla clásica</option></select></label>
+    <label>Vista <select id="view"><option value="3d">Vuelo 3D</option><option value="flight">Vuelo 2D</option><option value="grid">Grilla clásica</option></select></label>
+    <button id="top" type="button" aria-pressed="false">Vista cenital</button>
   </div>
   <div id="missing">No se encontró <code>episodios.js</code>. Generalo con <code>python export_episodes.py</code>.</div>
 
@@ -70,6 +71,8 @@
 </main>
 <script src="episodios.js"></script>
 <script src="vuelo.js"></script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+<script type="module" src="vuelo3d.js"></script>
 <script>
 const COLORS = ["#257de0","#f47230","#00b894","#f2a600","#ee7fac","#008a17","#6a4ce2","#ec4647"];
 const D = window.EPISODES;
@@ -78,7 +81,7 @@ let t = 0, playing = true, last = 0;
 let animateStep = false;
 const pathsByEpisode = new WeakMap();
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-const flight = () => $("view").value === "flight";
+const flight = () => $("view").value !== "grid";
 const interval = () => 1000 / +$("speed").value;
 
 function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
@@ -108,8 +111,12 @@ function drawFlight(side, fraction, now, refreshHUD){
     paths = frame.p.map((_,i) => ep.frames.map(f => f.p[i]));
     pathsByEpisode.set(ep, paths);
   }
-  Vuelo.draw($("c" + side), {size:sc.size, static:ep.static, goals:ep.goals}, frame, prev, paths, COLORS,
-    t > k ? 1 : fraction, now, sc.view_radius ?? 3, t === k && frame.c > prev.c, k+1);
+  const canvas = $("c" + side), data = [{size:sc.size, static:ep.static, goals:ep.goals}, frame, prev, paths, COLORS,
+    t > k ? 1 : fraction, now, sc.view_radius ?? 3, t === k && frame.c > prev.c, k+1];
+  if ($("view").value !== "3d" || !window.Vuelo3D?.draw(canvas, ...data)) {
+    window.Vuelo3D?.show2D(canvas);
+    Vuelo.draw(canvas, ...data);
+  }
   if (refreshHUD) Vuelo.telemetry($("hud" + side), frame, k, sc.max_steps, COLORS, k === ep.frames.length-1 && !ep.success);
 }
 
@@ -151,7 +158,7 @@ function update(fraction = 1){
   $("tB").innerHTML = `${sc.methods[$("mB").value].label}`;
   for (const side of ["A","B"]) {
     if (flight()) drawFlight(side, fraction, performance.now(), true);
-    else { draw($("c" + side), sc, side === "A" ? A : B, t); $("hud" + side).replaceChildren(); }
+    else { const canvas = $("c" + side); window.Vuelo3D?.show2D(canvas); draw(canvas, sc, side === "A" ? A : B, t); $("hud" + side).replaceChildren(); }
   }
   stats($("sA"), sc, A, t); stats($("sB"), sc, B, t);
 }
@@ -187,10 +194,22 @@ else {
     playing = !playing; animateStep = false; last = performance.now();
     $("play").textContent = playing ? "Pausa" : "Reproducir"; update();
   };
-  $("view").onchange = () => { animateStep = false; update(); };
+  function updateView(){
+    animateStep = false; update();
+    $("top").disabled = $("view").value !== "3d" || !window.Vuelo3D?.available($("cA"));
+  }
+  $("view").onchange = updateView;
+  $("top").onclick = () => {
+    const top = $("top").getAttribute("aria-pressed") !== "true";
+    $("top").setAttribute("aria-pressed", top);
+    for (const side of ["A","B"]) window.Vuelo3D.topView($("c" + side), top);
+  };
+  document.addEventListener("flight3dready", updateView);
+  document.addEventListener("flight3dfallback", updateView);
   $("scrub").oninput = e => { t = +e.target.value; stop(); update(); };
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => update());
   sceneChanged();
+  $("top").disabled = !window.Vuelo3D;
   requestAnimationFrame(loop);
 }
 </script>
