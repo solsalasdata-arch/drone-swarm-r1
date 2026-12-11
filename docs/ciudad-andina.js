@@ -1,0 +1,301 @@
+import * as T from "three";
+
+const hash=(x,z,s=0)=>{
+  const a=Math.sin(x*127.1+z*311.7+s*74.7)*43758.5453;
+  return a-Math.floor(a);
+};
+const box=new T.BoxGeometry();
+const ball=new T.IcosahedronGeometry(1,1);
+const pole=new T.CylinderGeometry(.65,1,1,8);
+const surface=(color,emissive=0)=>new T.MeshStandardMaterial({color,emissive,roughness:.83});
+const walls=[0xf1e5cf,0xca9a60,0xefd0a2,0xefeee4,0xd2a788].map(c=>surface(c));
+const tile=[0xab5137,0xc77744,0x843e35,0xd38a59,0x793b36].map(c=>surface(c));
+const greyRoof=surface(0x717981);
+const stucco=surface(0xf4c996), trim=surface(0x784637), iron=surface(0x272d38);
+const fountain=surface(0x538387), rose=surface(0x9e4738);
+const doors=surface(0x402e2b), glass=surface(0x8c6141,0xa55d21);
+const lawn=surface(0x2f463b), stone=surface(0x8c8177), road=surface(0x343e4b);
+const curb=surface(0x68645e), avenue=surface(0x46505b);
+const stripe=surface(0xb79862,0x493517), treeColors=[0x304d3f,0x42614c,0x617155].map(c=>surface(c));
+const bulb=surface(0xffcd83,0xffad46);bulb.emissiveIntensity=2.3;
+const windowLight=[0xffa849,0xffdf9a,0x4c352e].map((c,i)=>{
+  const mat=surface(c,i===2?0:c);mat.emissiveIntensity=i===2?0:1.2;return mat;
+});
+const amber=surface(0x8d5836,0xff9944);amber.emissiveIntensity=.62;
+const glow=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  vertexShader:`
+    varying vec2 p;
+    void main(){p=position.xz*2.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}
+  `,
+  fragmentShader:`
+    varying vec2 p;
+    void main(){float a=max(0.,1.-dot(p,p));gl_FragColor=vec4(1.,.51,.14,.47*a*a);}
+  `
+});
+const disc=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+
+function chamfer(){
+  const s=new T.Shape();
+  for(const [i,[x,y]] of [[-.5,-.29],[-.29,-.5],[.29,-.5],[.5,-.29],[.5,.29],[.29,.5],[-.29,.5],[-.5,.29]].entries()){
+    if(i)s.lineTo(x,y);else s.moveTo(x,y);
+  }
+  s.closePath();
+  return new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false}).rotateX(-Math.PI/2).translate(0,-.5,0);
+}
+const block=chamfer();
+const perimeter=[
+  [-.30,-.5],[0,-.5],[.30,-.5],[.5,-.30],[.5,0],[.5,.30],[.30,.5],[0,.5],
+  [-.30,.5],[-.5,.30],[-.5,0],[-.5,-.30],
+];
+const parcels=perimeter.map(([ax,az],i)=>{
+  const [bx,bz]=perimeter[(i+1)%perimeter.length], s=new T.Shape();
+  const points=[[ax,az],[bx,bz],[bx*.56,bz*.56],[ax*.56,az*.56]];
+  points.forEach(([x,z],j)=>j?s.lineTo(x,-z):s.moveTo(x,-z));
+  s.closePath();
+  const mass=new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false}).rotateX(-Math.PI/2).translate(0,-.5,0);
+  const roofPoints=points.map(([x,z])=>new T.Vector3(x,0,z));
+  for(let j=0;j<2;j++)roofPoints.push(roofPoints[j].clone().lerp(roofPoints[3-j],.47).setY(1));
+  const pitched=new T.BufferGeometry().setFromPoints(roofPoints);
+  pitched.setIndex([0,4,5,0,5,1,4,3,2,4,2,5,0,3,4,1,5,2]);pitched.computeVertexNormals();
+  const dx=bx-ax,dz=bz-az;
+  return {mass,pitched,ax,az,dx,dz,turn:-Math.atan2(dz,dx)};
+});
+const gable=(()=>{
+  const s=new T.Shape();
+  s.moveTo(-.5,0);s.lineTo(.5,0);s.lineTo(0,1);s.closePath();
+  return new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false}).translate(0,0,-.5);
+})();
+
+export function andeanCity(root,scene,pad){
+  const n=scene.size, mid=(n-1)/2, batches=new Map(), buildings=[];
+  const occupied=new Set(scene.static.map(([x,y])=>x+":"+y));
+  const stamp=new T.Object3D();
+  let solids=null;
+  function add(geometry,mat,x,y,z,w,h,d,turn=0,tilt=0,occludes=false){
+    stamp.position.set(x,y,z);stamp.scale.set(w,h,d);stamp.rotation.set(0,turn,tilt,"YXZ");
+    stamp.updateMatrix();
+    const key=geometry.id+":"+mat.id;
+    if(!batches.has(key))batches.set(key,{geometry,mat,matrices:[]});
+    batches.get(key).matrices.push(stamp.matrix.clone());
+    if(solids&&occludes){
+      const mesh=new T.Mesh(geometry,mat);mesh.matrixWorld.copy(stamp.matrix);solids.push(mesh);
+    }
+  }
+  const slab=(mat,x,y,z,w,h,d,turn=0,tilt=0,solid=false)=>add(box,mat,x,y,z,w,h,d,turn,tilt,solid);
+  function tree(x,z,scale=1){
+    add(pole,trim,x,.18*scale,z,.027*scale,.36*scale,.027*scale);
+    for(let k=0;k<3;k++)add(ball,treeColors[k],x+(k-1)*.074*scale,(.34+k%2*.09)*scale,z,
+      .12*scale,.18*scale,.12*scale,k);
+  }
+  function lamp(x,z){
+    add(pole,iron,x,.19,z,.019,.38,.019);
+    slab(iron,x,.38,z,.064,.024,.064);
+    add(ball,bulb,x,.355,z,.027,.032,.027);
+    add(disc,glow,x,.014,z,.73,1,.73);
+  }
+  function churchRoof(x,z,y,w,d,pitch,shade){
+    add(gable,tile[shade],x,y,z,w,pitch,d);
+    const angle=Math.atan2(pitch,w/2);
+    for(const s of [-1,1])for(let i=0;i<5;i++){
+      const offset=s*w*(i+.5)/10;
+      slab(tile[(shade+i%2)%tile.length],x+offset,y+pitch*(1-Math.abs(offset)*2/w)+.008,
+        z,Math.hypot(w/10,pitch/5)*.99,.015,d+.014,0,-s*angle);
+    }
+  }
+  function courtyard(x,z,width,roomHeight,detailed){
+    add(block,curb,x,.025,z,width+.045,.05,width+.045);
+    add(block,lawn,x,.053,z,width*.61,.017,width*.61);
+    slab(stone,x,.065,z,width*.045,.008,width*.52);
+    if(detailed||hash(x,z)>.63)tree(x+width*.105,z-width*.08,width*.56);
+    parcels.forEach(({mass,pitched,ax,az,dx,dz,turn},i)=>{
+      const floors=2+Math.floor(hash(x,z,i+3)*5), h=floors*roomHeight, top=h+.05;
+      const facade=walls[Math.floor(hash(x,z,i+17)*walls.length)];
+      const style=hash(x,z,i+55), roofMat=style<.22?greyRoof:tile[Math.floor(style*tile.length)];
+      add(mass,facade,x,h*.5+.05,z,width,h,width,0,0,true);
+      if(roofMat===greyRoof)add(mass,greyRoof,x,top+.012,z,width,.025,width,0,0,true);
+      else add(pitched,roofMat,x,top,z,width,roomHeight*.57,width,0,0,true);
+      const nx=dz/Math.hypot(dx,dz), nz=-dx/Math.hypot(dx,dz);
+      const bays=width>2?2:1;
+      for(let floor=0;floor<floors;floor++)for(let bay=0;bay<bays;bay++){
+        const t=(bay+1)/(bays+1), y=.05+(floor+.53)*roomHeight;
+        const px=x+(ax+dx*t)*width, pz=z+(az+dz*t)*width;
+        const light=hash(x+bay*.17,z+floor*.19,i);
+        if(!detailed&&light>.70)continue;
+        slab(windowLight[light<.29?0:light<.54?1:2],px+nx*.007,y,pz+nz*.007,roomHeight*.37,roomHeight*.51,.016,turn);
+        if(detailed&&floor===1&&i%3===0){
+          slab(stucco,px+nx*.015,y-roomHeight*.37,pz+nz*.015,roomHeight*.67,.018,.047,turn);
+          slab(iron,px+nx*.035,y-roomHeight*.22,pz+nz*.035,roomHeight*.66,.035,.008,turn);
+        }
+      }
+    });
+  }
+  slab(road,mid,-.058,mid,116,.11,116);
+  for(const side of [-1,1]){
+    const edge=mid+side*(n/2+.28);
+    slab(avenue,edge,.001,mid,.56,.006,n+.56);
+    slab(avenue,mid,.002,edge,n+.56,.006,.56);
+    slab(amber,edge+side*.32,.010,mid,.023,.009,n+1.11);
+    slab(amber,mid,.010,edge+side*.32,n+1.11,.009,.023);
+    for(let t=0;t<n;t++){
+      if(t%2===0){lamp(edge,t);lamp(t,edge);}
+      else {tree(edge+side*.37,t,.74);tree(t,edge+side*.37,.74);}
+    }
+  }
+  for(let x=0;x<n;x++)for(let y=0;y<n;y++){
+    const z=n-1-y;
+    if(occupied.has(x+":"+y)){
+      solids=[];
+      courtyard(x,z,.92,.188,true);
+      const bounds=new T.Box3();
+      for(const mesh of solids){
+        if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+        bounds.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
+      }
+      buildings.push({meshes:solids,bounds});solids=null;
+    }else{
+      const ns=(x+1)%4===0||x===Math.floor(n/2), ew=y%4===1;
+      if(ns){
+        slab(avenue,x,.001,z,.83,.005,1.005);
+        for(const side of [-1,1])slab(curb,x+side*.451,.013,z,.087,.026,1.004);
+        slab(stripe,x,.008,z,.017,.008,.36);
+      }
+      if(ew){
+        slab(avenue,x,.004,z,1.004,.006,.83);
+        slab(stripe,x,.008,z,.36,.008,.018);
+      }
+      if(ns||ew)lamp(x-.36,z+.32);
+      for(const [dx,dz,w,d] of [[-1,0,.17,1],[1,0,.17,1],[0,-1,1,.17],[0,1,1,.17]])
+        if(occupied.has((x+dx)+":"+(y-dz)))slab(curb,x+dx*.391,.019,z+dz*.391,w,.038,d);
+      if(y%3===0){
+        slab(stone,x+.39,.02,z+.15,.155,.041,.415);
+        if(y%2===0)tree(x+.39,z+.19,.72);
+        else lamp(x+.40,z+.18);
+      }
+      if(x%3===1&&y%3===1)lamp(x-.41,z-.32);
+    }
+  }
+  const pitch=3.55;
+  for(let ix=-11;ix<=11;ix++)for(let iz=-13;iz<=9;iz++){
+    let x=mid+ix*pitch, z=mid+iz*pitch;
+    if(x>-.5&&x<n-.5&&z>-.5&&z<n-.5)continue;
+    if(x<-.5)x=Math.min(x,-2.58);
+    if(x>n-.5)x=Math.max(x,n+1.58);
+    if(z<-.5)z=Math.min(z,-2.58);
+    if(z>n-.5)z=Math.max(z,n+1.58);
+    if(Math.abs(x-mid)<4.7&&z>n&&z<n+6.3)continue;
+    courtyard(x,z,2.78,.185,Math.hypot(ix,iz)<5);
+    for(const side of [-1,1]){
+      const edge=side*1.47;
+      slab(amber,x+edge,.010,z,.028,.009,2.62);
+      slab(amber,x,.010,z+edge,2.62,.009,.028);
+      for(const segment of [-1.08,0,1.08]){
+        add(disc,glow,x+edge,.015,z+segment,.82,1,1.65);
+        add(disc,glow,x+segment,.015,z+edge,1.65,1,.82);
+      }
+      add(ball,bulb,x+edge,.21,z+1.04,.045,.035,.045);
+      add(ball,bulb,x+1.04,.21,z+edge,.045,.035,.045);
+    }
+  }
+  const plaza=n+2.25;
+  add(block,stone,mid,.036,plaza,5.72,.074,3.75);
+  for(const dx of [-1.72,1.72])for(const dz of [-.91,.91]){
+    add(block,lawn,mid+dx,.08,plaza+dz,1.44,.04,1.1);
+    tree(mid+dx,plaza+dz,1.3);lamp(mid+dx*.62,plaza+dz*.61);
+  }
+  add(pole,stone,mid,.15,plaza,.62,.17,.62);
+  add(pole,fountain,mid,.235,plaza,.50,.032,.50);
+  slab(stucco,mid,.31,plaza,.11,.27,.11);
+  const churchZ=n+4.55;
+  slab(rose,mid,.59,churchZ,1.44,1.18,1.17);
+  churchRoof(mid,churchZ,1.18,1.53,1.25,.34,1);
+  slab(doors,mid,.32,churchZ-.595,.34,.61,.032);
+  add(ball,glass,mid,.92,churchZ-.616,.125,.125,.025);
+  for(const dx of [-.60,-.25,.25,.60]){
+    slab(stucco,mid+dx,.57,churchZ-.603,.065,1.10,.049);
+    slab(stucco,mid+dx,.065,churchZ-.603,.10,.11,.075);
+  }
+  for(const side of [-1,1]){
+    const x=mid+side*.85, h=side>0?1.92:1.38;
+    slab(rose,x,h*.48,churchZ-.09,.36,h,.49);
+    slab(stucco,x,h*.61,churchZ-.09,.42,.075,.55);
+    slab(stucco,x,h,churchZ-.09,.42,.073,.55);
+    slab(glass,x,h-.22,churchZ-.344,.11,.19,.026);
+    add(pole,tile[1],x,h+.16,churchZ-.09,.28,.27,.28);
+    slab(iron,x,h+.39,churchZ-.09,.021,.18,.021);
+    slab(iron,x,h+.42,churchZ-.09,.094,.02,.021);
+    lamp(x+side*.28,churchZ-.77);
+  }
+  for(const {geometry,mat,matrices} of batches.values()){
+    const mesh=new T.InstancedMesh(geometry,mat,matrices.length);
+    matrices.forEach((m,i)=>mesh.setMatrixAt(i,m));
+    mesh.receiveShadow=mat!==glow;
+    mesh.castShadow=geometry===gable||walls.includes(mat);
+    root.add(mesh);
+  }
+  scene.goals.forEach(([x,y],i)=>pad(root,x,n-1-y,i));
+  return {buildings,traffic:[],water:[]};
+}
+
+const mountainMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,dithering:true});
+const ridgeGeometries=[0,1,2].map(layer=>{
+  const vertices=[], colors=[], indices=[], segments=224;
+  const ridgeColor=new T.Color([0x152941,0x29435e,0x496077][layer]);
+  const haze=new T.Color(0x52677b);
+  for(let i=0;i<=segments;i++){
+    const a=i/segments*2*Math.PI, radius=62+layer*19;
+    const r=radius+Math.cos(a*7+layer)*2.5;
+    const contour=Math.sin(a*3+layer*.75)*.34+Math.sin(a*7+layer*.41)*.26+Math.sin(a*13+layer)*.13+Math.sin(a*27)*.052;
+    const h=2.1+layer*1.45+Math.pow(Math.max(.08,contour+.43),1.45)*(8+layer*6);
+    const c=ridgeColor.clone().multiplyScalar(.94+.06*Math.sin(a*11+layer));
+    const base=c.clone().lerp(haze,.68);
+    vertices.push(Math.cos(a)*r,-.3,Math.sin(a)*r,Math.cos(a)*r,h,Math.sin(a)*r);
+    colors.push(base.r,base.g,base.b,c.r,c.g,c.b);
+    if(i<segments){const j=i*2;indices.push(j,j+1,j+2,j+1,j+3,j+2);}
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute("position",new T.Float32BufferAttribute(vertices,3));
+  geometry.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices);
+  return geometry;
+});
+const skyGeometry=new T.SphereGeometry(146,48,24);
+const skyMaterial=new T.ShaderMaterial({
+  side:T.BackSide,depthWrite:false,
+  vertexShader:`
+    varying vec3 direction;
+    void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
+  `,
+  fragmentShader:`
+    varying vec3 direction;
+    float rand(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.54);}
+    float noise(vec2 p){
+      vec2 i=floor(p), u=fract(p);u=u*u*(3.-2.*u);
+      return mix(mix(rand(i),rand(i+vec2(1.,0.)),u.x),mix(rand(i+vec2(0.,1.)),rand(i+1.),u.x),u.y);
+    }
+    void main(){
+      vec3 d=normalize(direction);
+      float h=max(0.,d.y);
+      vec3 sky=mix(vec3(.24,.37,.49),vec3(.012,.035,.098),1.-exp(-h*3.25));
+      vec3 dusk=normalize(vec3(-.4,.045,-1.));
+      float sunset=pow(max(0.,dot(d,dusk)),6.)*exp(-h*10.);
+      sky+=vec3(.23,.096,.038)*sunset;
+      vec2 uv=d.xz/(.22+h)*vec2(2.1,1.14);
+      float f=.62*noise(uv)+.27*noise(uv*2.07+2.)+.11*noise(uv*4.29-7.);
+      float cloud=smoothstep(.31,.77,f)*smoothstep(.008,.14,h)*(1.-smoothstep(.64,.94,h));
+      sky=mix(sky,sky*.38+vec3(.018,.03,.052),cloud*.8);
+      gl_FragColor=vec4(sky,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      gl_FragColor.rgb+=(rand(gl_FragCoord.xy)-.5)/255.;
+    }`
+});
+
+export function andeanHorizon(root,mid){
+  const dome=new T.Mesh(skyGeometry,skyMaterial);
+  dome.position.set(mid,0,mid);dome.renderOrder=-10;root.add(dome);
+  for(const geometry of ridgeGeometries){
+    const ridge=new T.Mesh(geometry,mountainMaterial);
+    ridge.position.set(mid,0,mid);root.add(ridge);
+  }
+}

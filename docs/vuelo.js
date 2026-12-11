@@ -253,9 +253,11 @@
     const select=document.getElementById("view"), button=document.getElementById("top");
     const notice=document.getElementById("flight-notice"), quality=document.getElementById("flight-quality");
     const camera=document.getElementById("flight-camera"), loading=document.getElementById("flight-loading");
+    const environment=document.getElementById("flight-environment");
+    let environmentRequest;
     let failed=false, moduleRequest, pending=false, previousCamera="chase";
     function loadingState(){
-      if(loading)loading.hidden=!pending||failed||select.value!=="3d";
+      if(loading)loading.hidden=(!pending&&!environmentRequest)||failed||select.value!=="3d";
     }
     function fallback(message) {
       if(failed)return;
@@ -264,6 +266,7 @@
       if(select.value==="3d")select.value="flight";
       notice.textContent=message;notice.hidden=false;button.disabled=true;quality.disabled=true;
       if(camera)camera.disabled=true;
+      if(environment)environment.disabled=true;
       loadingState();
       update();
     }
@@ -282,6 +285,7 @@
       }
       button.disabled=!active || !ready();
       quality.disabled=button.disabled;
+      if(environment)environment.disabled=button.disabled;
       if(camera){
         camera.disabled=button.disabled;
         button.setAttribute("aria-pressed",String(camera.value==="top"));
@@ -298,6 +302,24 @@
     }
     select.onchange=()=>{refresh();load3D();};
     quality.onchange=refresh;
+    if(environment)environment.onchange=()=>{
+      const name=environment.value;
+      const request=window.Vuelo3D.loadEnvironment(name);
+      environmentRequest=request;
+      loadingState();
+      request.then(()=>{
+        if(environmentRequest!==request)return;
+        environmentRequest=null;
+        refresh();
+      },()=>{
+        if(environmentRequest!==request)return;
+        environmentRequest=null;
+        environment.value="urban";
+        notice.textContent="No se pudo cargar Ciudad andina. Mostrando Ciudad urbana.";
+        notice.hidden=false;
+        refresh();
+      });
+    };
     if(camera){
       camera.onchange=()=>{
         if(camera.value!=="top")previousCamera=camera.value;
