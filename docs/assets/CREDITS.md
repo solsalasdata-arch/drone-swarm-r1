@@ -30,6 +30,7 @@ See [Poly Haven's license terms](https://polyhaven.com/license).
 
 - [Brick Wall 001](https://polyhaven.com/a/brick_wall_001)
 - [Concrete Wall 001](https://polyhaven.com/a/concrete_wall_001)
+- [White Plaster 02](https://polyhaven.com/a/white_plaster_02), 1K color, normal and roughness maps for Salta.
 - [Asphalt 02](https://polyhaven.com/a/asphalt_02)
 - [Concrete Pavement](https://polyhaven.com/a/concrete_pavement)
 - [Roof Tiles 14](https://polyhaven.com/a/roof_tiles_14)

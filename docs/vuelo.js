@@ -286,9 +286,11 @@
       googleStatus.textContent=message;googleStatus.hidden=!message;
     };
     let environmentRequest, displayedEnvironment="urban";
-    let failed=false, moduleRequest, pending=false, previousCamera="chase";
+    let failed=false, moduleRequest, pending=false, previousCamera="chase", environmentError=false;
     function loadingState(){
-      if(lightingControl)lightingControl.hidden=failed||select.value!=="3d"||displayedEnvironment!=="hybrid";
+      const hasLighting=!failed&&select.value==="3d"&&displayedEnvironment==="hybrid";
+      if(lightingControl)lightingControl.hidden=!hasLighting;
+      if(lighting)lighting.disabled=!hasLighting||Boolean(environmentRequest);
       if(loading)loading.hidden=(!pending&&!environmentRequest&&!googleLoading)||failed||select.value!=="3d";
       if(obstacles)obstacles.hidden=failed||select.value!=="3d"||displayedEnvironment==="urban";
       if(osmAttribution){
@@ -348,6 +350,7 @@
     quality.onchange=refresh;
     if(lighting)lighting.onchange=refresh;
     function chooseEnvironment(name){
+      if(environmentError){notice.hidden=true;environmentError=false;}
       const request=window.Vuelo3D.loadEnvironment(name,document.getElementById("cA"));
       environmentRequest=request;
       loadingState();
@@ -363,7 +366,7 @@
         environment.value="urban";
         const label=name==="hybrid"?"Salta":name==="salta"?"Salta (OpenStreetMap)":"Metrópolis andina";
         notice.textContent="No se pudo cargar "+label+". Mostrando Ciudad urbana.";
-        notice.hidden=false;
+        notice.hidden=false;environmentError=true;
         refresh();
       });
     }

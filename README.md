@@ -91,6 +91,15 @@ celda equivale visualmente a **9 m**: una hilera colonial reconstruida enmarca
 las calles. FPV vuela a unos **13 m** y Seguimiento parte de **14 m**, pero
 se aleja o sube si hace falta para encuadrar a todos los drones activos. Día es
 la luz inicial; el control **Luz de Salta** permite elegir Atardecer.
+Los revoques usan texturas [CC0 acreditadas](docs/assets/CREDITS.md). El cableado
+decorativo corre por las fachadas o pasa por encima de la banda de vuelo;
+no interviene en los [resultados experimentales](RESULTADOS.md).
+
+Para comprobar ambos visores por HTTP, serví `docs/` en el puerto 18765 y
+usá Node.js 24 y Chrome local con depuración remota en el puerto 9225:
+`node tests/browser_viewer.mjs`. Podés indicar otros orígenes locales con
+`VIEWER_URL` y `CHROME_CDP`, o un directorio existente con `VIEWER_SHOTS`
+para guardar las tres capturas en calidad Alta.
 **Salta (OpenStreetMap)** conserva la escala anterior de 18 m por celda.
 Se omiten las huellas que tocan la grilla o su margen de seguridad;
 así solo los edificios y cables del episodio ocupan celdas fijas. Las aves y los

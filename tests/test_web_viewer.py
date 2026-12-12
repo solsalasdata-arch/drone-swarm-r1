@@ -198,6 +198,37 @@ queueMicrotask(() => {
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
 
 
+def test_environment_retry_clears_only_the_environment_error(node):
+    script = r"""
+const assert=require('node:assert/strict');
+const elements={view:{value:'flight'},top:{},'flight-quality':{querySelector:()=>({})},
+  'flight-environment':{value:'hybrid'},'flight-lighting':{},'flight-lighting-control':{},
+  'flight-loading':{},'flight-notice':{hidden:true}};
+global.document={getElementById:id=>elements[id],addEventListener(){}};
+global.location={protocol:'http:'};
+let attempt=0;
+global.window={Vuelo3D:{available:()=>true,supportsPostprocessing:()=>true,
+  loadEnvironment(){return attempt++?Promise.resolve():Promise.reject(new Error('fixture'));}}};
+require(process.argv[1]);
+(async()=>{
+  window.Vuelo.enable3D(()=>{},()=>true);
+  const env=elements['flight-environment'], notice=elements['flight-notice'];
+  elements.view.value='3d';
+  env.onchange();
+  await Promise.resolve();
+  assert.equal(notice.hidden,false);
+  env.value='hybrid';
+  env.onchange();
+  assert.equal(elements['flight-lighting'].disabled,true);
+  await Promise.resolve();
+  assert.equal(notice.hidden,true);
+  assert.equal(elements['flight-lighting-control'].hidden,false);
+  assert.equal(elements['flight-lighting'].disabled,false);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
+
+
 def test_google_tiles_recenter_without_recreating_the_renderer(node):
     script = """
 const assert = require('node:assert/strict');
@@ -361,6 +392,30 @@ updateScene(view, scene, frame, [], 'andean');
 assert.deepEqual(calls.splice(0), ['city']);
 """
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo3d.js")], check=True)
+
+
+def test_salta_decorative_wires_clear_the_flight_band(node):
+    script = r"""
+const assert = require('node:assert/strict');
+const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const {saltaStreetWires, wirePoint} = new Function(
+  source.slice(source.indexOf('export function saltaStreetWires'), source.indexOf('export function andeanCity')).replaceAll('export ', '')+
+  '\nreturn {saltaStreetWires,wirePoint};')();
+for (const n of [8,12,16,24]) {
+  const wires=saltaStreetWires(n);
+  assert(wires.length>8);
+  assert(wires.some(({from,to})=>Math.hypot(to[0]-from[0],to[2]-from[2])>=n));
+  for (const wire of wires) {
+    const sag=wirePoint(wire,.5)[1];
+    assert(sag<(wire.from[1]+wire.to[1])/2);
+    for (let i=0;i<=100;i++) {
+      const [x,y,z]=wirePoint(wire,i/100);
+      if(x>=-.51&&x<=n-.49&&z>=-.51&&z<=n-.49)assert(y>=2.05);
+    }
+  }
+}
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "ciudad-andina.js")], check=True)
 
 
 def test_salta_building_footprints_stay_outside_flight_area(node):

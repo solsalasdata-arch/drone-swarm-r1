@@ -31,6 +31,11 @@ Cada corrida guarda versiones, commit, estado del árbol, configuraciones, semil
 
 > Importante: es una simulación de grilla 2D, no AirSim. Las cifras no se pueden comparar uno a uno con la Tabla 7.4 de la tesis; sirven para validar las hipótesis con un experimento reproducible.
 
+Salta es una reconstrucción **visual**, no un nuevo escenario de evaluación.
+El revoque, el clima y el cableado decorativo no afectan colisiones, trayectorias
+ni sensores. Los cables y aves de los episodios representan obstáculos del
+simulador; las tendidas decorativas están fuera del espacio de vuelo.
+
 ---
 
 ## 1. Tabla general

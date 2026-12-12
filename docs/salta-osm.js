@@ -248,7 +248,8 @@ function saltaDistrict(data,{root,mid,n,low,hybrid=false,place,tree,lamp,slab,bu
         const rnd=variation(id+i*27,j+f*31),store=f===0&&trimDetail&&rnd>.49;
         const wy=baseY+story*(f+(store?.46:.55)), w=Math.min(bayWidth*(store?.78:.51),.17), ht=story*(store?.78:.55);
         if(trimDetail)slab(m.iron,x,wy,z,w+.012,ht+.009,.009,turn);
-        slab(m.windowLight[rnd<.19?0:rnd<.34?1:rnd>.94?3:2],x+nx*.006,wy,z+nz*.006,w,ht,.007,turn);
+        slab(hybrid&&rnd<.94?m.saltaGlass:m.windowLight[rnd<.19?0:rnd<.34?1:rnd>.94?3:2],
+          x+nx*.006,wy,z+nz*.006,w,ht,.007,turn);
         if(!trimDetail)continue;
         slab(m.stucco,x+nx*.009,wy-ht*.53,z+nz*.009,w+.024,.008,.020,turn);
         slab(m.iron,x+nx*.012,wy,z+nz*.012,.005,ht,.007,turn);

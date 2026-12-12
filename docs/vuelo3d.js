@@ -546,8 +546,8 @@ function setLighting(v,dark){
     if(v.daylight){
       world.fog.color.setHex(0xa2bbd4);world.fog.density=.0095;
       world.environmentIntensity=.53;
-      ambient.color.setHex(0xe1edff);ambient.groundColor.setHex(0xb8a192);ambient.intensity=1.32;
-      sun.color.setHex(0xffe8ca);sun.intensity=2.65;
+      ambient.color.setHex(0xe9f0ff);ambient.groundColor.setHex(0xbeb7a9);ambient.intensity=1.45;
+      sun.color.setHex(0xfff1df);sun.intensity=2.52;
       sun.position.set(mid-v.size*.62,v.size*.68,mid+v.size*.39);
     }else sun.position.set(-v.size*.65,v.size*.88,v.size*.10);
     v.renderer.shadowMap.needsUpdate=true;

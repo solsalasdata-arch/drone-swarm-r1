@@ -9,7 +9,8 @@ const ball=new T.IcosahedronGeometry(1,1);
 const pole=new T.CylinderGeometry(.65,1,1,8);
 const surface=(color,emissive=0)=>new T.MeshStandardMaterial({color,emissive,roughness:.83});
 const walls=[0xe8e1d4,0xad9b81,0xd9cab2,0xe6e4dc,0xb8a494].map(c=>surface(c));
-const saltaWalls=[0xeae3d7,0xd4b388,0xe5c2af,0xe0caa0,0xd1beb2].map(c=>surface(c));
+const saltaWalls=[0xf5f1e6,0xe7dfc9,0xe4b77b,0xeed49d,0xe5c6bb].map(c=>surface(c));
+const reveal=surface(0x4e4841), saltaGlass=surface(0x53616a);
 const streetMark=surface(0xa4a091);
 const tile=[0xae8c81,0xd4b0a4,0xa38a86,0xdfc1ae,0x968784].map(c=>surface(c));
 const greyRoof=surface(0x999894);
@@ -46,22 +47,31 @@ const glow=new T.ShaderMaterial({
 });
 const disc=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
 
-function applyTextures(materials,textures,meters){
+function applyTextures(materials,textures,meters,plaster=false){
   for(const mat of materials){
     Object.assign(mat,textures);
     mat.onBeforeCompile=shader=>{
+      if(plaster){
+        shader.vertexShader="varying vec3 saltaSurface;\n"+shader.vertexShader;
+        shader.fragmentShader="varying vec3 saltaSurface;\n"+shader.fragmentShader.replace("#include <color_fragment>",`
+          #include <color_fragment>
+          float stain = 1. - smoothstep(.015, .23 + .035 * sin(saltaSurface.x*19.+saltaSurface.z*23.), saltaSurface.y);
+          diffuseColor.rgb *= mix(vec3(1.), vec3(.61,.53,.45), stain*.45);
+        `);
+      }
       shader.vertexShader=shader.vertexShader.replace("#include <uv_vertex>",`
         #include <uv_vertex>
         vec3 p = (instanceMatrix * vec4(position, 1.)).xyz;
         vec3 n = normalize(mat3(instanceMatrix) * normal);
         vec3 a = abs(n);
-        vec2 scaled = (a.y > .35 ? p.xz : a.x > a.z ? p.zy : p.xy) * ${(18/meters).toFixed(4)};
+        vec2 scaled = (a.y > .35 ? p.xz : a.x > a.z ? p.zy : p.xy) * ${((plaster?9:18)/meters).toFixed(4)};
+        ${plaster?"saltaSurface = p;":""}
         vMapUv = scaled;
         vNormalMapUv = scaled;
         vRoughnessMapUv = scaled;
       `);
     };
-    mat.customProgramCacheKey=()=>`andean-surface-${meters}`;
+    mat.customProgramCacheKey=()=>`andean-surface-${meters}-${plaster}`;
     mat.normalScale.setScalar(.38);
     mat.needsUpdate=true;
   }
@@ -71,14 +81,15 @@ let assets, terrain;
 export function loadAndeanAssets(){
   if(assets)return assets;
   const loader=new T.TextureLoader();
-  async function textures(name,mats,meters){
+  async function textures(name,mats,meters,plaster=false){
     const maps=await Promise.all(["Diffuse","nor_gl","Rough"].map(s=>loader.loadAsync(new URL(`./assets/${name}-${s}.jpg`,import.meta.url).href)));
     maps[0].colorSpace=T.SRGBColorSpace;
     for(const t of maps)t.wrapS=t.wrapT=T.RepeatWrapping;
-    applyTextures(mats,{map:maps[0],normalMap:maps[1],roughnessMap:maps[2]},meters);
+    applyTextures(mats,{map:maps[0],normalMap:maps[1],roughnessMap:maps[2]},meters,plaster);
   }
   assets=Promise.allSettled([
-    textures("concrete_wall_001",[...walls.slice(0,4),...saltaWalls,towerConcrete,greyRoof,rose,stucco],3.5),
+    textures("concrete_wall_001",[...walls.slice(0,4),towerConcrete,greyRoof,rose,stucco],3.5),
+    textures("white_plaster_02",saltaWalls,2.1,true),
     textures("brick_wall_001",[walls[4]],2.7),
     textures("roof_tiles_14",tile,2.6),
     textures("asphalt_02",[road,avenue],5),
@@ -119,6 +130,31 @@ const gable=(()=>{
   s.moveTo(-.5,0);s.lineTo(.5,0);s.lineTo(0,1);s.closePath();
   return new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false}).translate(0,0,-.5);
 })();
+
+export function saltaStreetWires(n){
+  const spans=[];
+  for(const side of [-1,1]){
+    const edge=side<0?-.5:n-.5;
+    for(let i=0;i<n-1;i+=2){
+      for(let k=0;k<4;k++){
+        const p=edge+side*(.31+k*.021), h=.81+k*.052;
+        spans.push({from:[i,h,p],to:[Math.min(n-1,i+2),h+.034,p],sag:.045+k*.013});
+        spans.push({from:[p,h,i],to:[p,h+.034,Math.min(n-1,i+2)],sag:.05+k*.011});
+      }
+      spans.push({from:[i,.97,edge+side*.31],to:[i+.28,.72,edge+side*.43],sag:.03});
+      spans.push({from:[edge+side*.31,.97,i],to:[edge+side*.43,.72,i+.28],sag:.03});
+    }
+  }
+  for(const t of [1,n-2])for(let k=0;k<3;k++){
+    spans.push({from:[t+k*.055,2.73+k*.065,-.85],to:[t+.22+k*.055,2.62+k*.065,n-.15],sag:.38+k*.052,overhead:true});
+  }
+  return spans;
+}
+
+export function wirePoint({from,to,sag},t){
+  const bow=(Math.cosh(1.5)-Math.cosh(3*(t-.5)))/(Math.cosh(1.5)-1);
+  return from.map((value,i)=>value+(to[i]-value)*t-(i===1?sag*bow:0));
+}
 
 export function andeanCity(root,scene,pad,{overlay=false,models,low=false,district,hybrid=false}={}){
   const n=scene.size, mid=(n-1)/2, batches=new Map(), buildings=[];
@@ -200,22 +236,46 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
       slab(mat,px,y,pz,width,height,depth,turn);
     };
     const fitted=model&&place(floors===2?"adobe-house":"apartment-block",x,z,w,h,d,turn,base,low?2:1,Boolean(solids));
-    if(!fitted){
-      slab(paint,x,base+h/2,z,w,h,d,turn,0,true);
-      slab(tile[Math.floor(hash(x,z,13)*tile.length)],x,base+h+.017,z,w,.034,d,turn);
-    }
     if(fitted)return;
-    facade(stucco,0,base+h-.029,d/2+.013,w,.044,.024);
+    slab(paint,x,base+h/2,z,w,h,d-.046,turn,0,true);
+    slab(tile[Math.floor(hash(x,z,13)*tile.length)],x,base+h+.017,z,w,.034,d,turn);
+    const v=d/2;
+    facade(paint,0,base+h-.028,v,w,.063,.048);
+    facade(paint,0,base+h+.021,v,w,.019,.056);
+    facade(paint,0,base+.043,v-.010,w,.083,.024);
     for(const u of [-.29,0,.29]){
       for(let f=0;f<floors;f++){
-        const y=base+(f+.5)/3, door=f===0&&u===0;
-        facade(doors,u*w,y,d/2+.012,.14,door?.32:.17,.023);
+        const y=base+(f+.5)/3, door=f===0&&u===0, h=door?.31:.18, x=u*w;
+        facade(reveal,x,y,v-.02,.17,h+.023,.012);
+        facade(door?doors:saltaGlass,x,y,v-.013,.128,h,.009);
+        for(const edge of [-1,1])facade(paint,x+edge*.089,y,v,.023,h+.036,.043);
+        facade(paint,x,y+h*.5+.016,v,.219,.027,.048);
+        for(const offset of [-.034,0,.034])facade(door?trim:iron,x+offset,y,v-.003,.005,h-.012,.009);
         if(door)continue;
-        for(const bar of [-1,0,1])facade(iron,u*w+bar*.041,y,d/2+.026,.007,.164,.007);
-        if(f===1){
-          facade(stucco,u*w,y-.098,d/2+.033,.205,.026,.06);
-          facade(iron,u*w,y-.044,d/2+.059,.192,.008,.009);
+        facade(paint,x,y-h*.5-.006,v+.009,.218,.018,.055);
+        if(f===1&&hash(x,z,34)>.38){
+          facade(paint,x,y-.108,v+.028,.220,.025,.073);
+          facade(iron,x,y-.027,v+.056,.207,.008,.008);
+          for(const bar of [-.084,-.042,0,.042,.084])facade(iron,x+bar,y-.065,v+.056,.006,.080,.006);
+        }else for(const side of [-1,1])facade(doors,x+side*.050,y,v+.005,.026,.153,.015);
+      }
+    }
+  }
+  function streetWiring(){
+    for(const wire of saltaStreetWires(n)){
+      if(wire.overhead){
+        const [x,y,z]=wire.from, [tx,ty,tz]=wire.to;
+        for(const [px,py,pz] of [[x,y,z],[tx,ty,tz]]){
+          slab(cableMetal,px,py/2,pz,.021,py,.023);
+          slab(iron,px,.72,pz,.062,.11,.044);
         }
+      }
+      const steps=wire.overhead?24:5;
+      for(let i=0;i<steps;i++){
+        const [x,y,z]=wirePoint(wire,i/steps), [tx,ty,tz]=wirePoint(wire,(i+1)/steps);
+        const dx=tx-x,dy=ty-y,dz=tz-z;
+        slab(cableMetal,(x+tx)/2,(y+ty)/2,(z+tz)/2,Math.hypot(dx,dy,dz)+.001,.0032,.0032,
+          -Math.atan2(dz,dx),Math.atan2(dy,Math.hypot(dx,dz)));
       }
     }
   }
@@ -239,7 +299,7 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
         const t=i-mid, [x,z]=point(t,.84), [px,pz]=point(t,.305), floors=2+(hash(x,z,87)>.62?1:0);
         const tower=side===0&&i===Math.floor(n*.26);
         solids=[];
-        colonial(x,z,1,.82,turn,floors,!tower&&i%3===1);
+        colonial(x,z,1,.82,turn,floors,!tower&&i%5===1);
         if(tower){
           slab(rose,x,1.31,z,.38,2.62,.38,0,0,true);
           for(const y of [1.06,1.51,1.94,2.38,2.63])slab(stucco,x,y,z,.43,.052,.43);
@@ -255,16 +315,13 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
           place(i%4===0?"city-taxi":"family-sedan",cx,cz,.196,.166,.48,turn+Math.PI/2,.034);
         }
         strip(streetMark,t,.018,.035,.51,.001,.012);
-        if(i%2===0)strip(cableMetal,t-.46,.355,.44,.035,.88,.035);
-        for(let k=0;k<3;k++){
-          for(let j=0;j<4;j++){
-            const sag=f=>.76+k*.058+.067*Math.cos(f*Math.PI*2), a=sag(j/4),b=sag((j+1)/4);
-            const [wx,wz]=point(t+(j+.5)/4-.5,.31+k*.025);
-            slab(cableMetal,wx,(a+b)/2,wz,Math.hypot(.25,b-a)+.002,.006,.006,turn,Math.atan2(b-a,.25));
-          }
+        if(i%2===0){
+          strip(cableMetal,t,.31,.525,.024,1.05,.024);
+          strip(iron,t+.28,.43,.72,.054,.086,.032);
         }
       }
     }
+    streetWiring();
   }
   function churchRoof(x,z,y,w,d,pitch,shade){
     add(gable,tile[shade],x,y,z,w,pitch,d);
@@ -420,7 +477,7 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
   }
   if(district){
     if(hybrid)streetCanyon();
-    district({root,mid,n,low,hybrid,place,tree,lamp,slab,buildingMaterials:{walls,saltaWalls,tile,greyRoof,towerGlass,towerConcrete,road,lawn,yard,stone,stucco,iron,windowLight,streetMark},buildings});
+    district({root,mid,n,low,hybrid,place,tree,lamp,slab,buildingMaterials:{walls,saltaWalls,tile,greyRoof,towerGlass,towerConcrete,road,lawn,yard,stone,stucco,iron,windowLight,saltaGlass,streetMark},buildings});
   }else if(!overlay){
   const pitch=3.55;
   for(let ix=-11;ix<=11;ix++)for(let iz=-13;iz<=9;iz++){
@@ -604,7 +661,9 @@ const skyMaterial=new T.ShaderMaterial({
       float cloud=smoothstep(.31,.77,f)*smoothstep(.008,.14,h)*(1.-smoothstep(.64,.94,h));
       sky=mix(sky,sky*.38+vec3(.018,.03,.052),cloud*.8);
       if(daylight){
-        sky=mix(vec3(.49,.67,.88),vec3(.035,.20,.55),1.-exp(-h*4.4));
+        sky=mix(vec3(.52,.70,.91),vec3(.043,.205,.55),1.-exp(-h*4.4));
+        float cumulus=smoothstep(.54,.77,f)*smoothstep(.055,.21,h)*(1.-smoothstep(.68,.92,h));
+        sky=mix(sky,vec3(.83,.86,.91),cumulus*.73);
         vec3 sun=normalize(vec3(-.62,.68,.39));
         float angle=max(0.,dot(d,sun));
         sky+=vec3(1.,.91,.72)*(.22*pow(angle,24.)+3.5*smoothstep(.9996,.99994,angle));
