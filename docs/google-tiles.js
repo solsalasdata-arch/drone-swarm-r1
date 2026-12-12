@@ -73,7 +73,14 @@ export function googleView(source,city,view,onFailure,onReady){
   const logo=document.createElement("img"), credits=document.createElement("span");
   logo.src=new URL("./assets/GoogleMaps_Logo_WithLightOutline_2x.png",import.meta.url).href;
   logo.alt="Google Maps";
-  attribution.append(logo,credits);target.after(attribution);
+  attribution.append(logo);
+  if(source.provider==="ion"){
+    const ion=document.createElement("img");
+    ion.src="https://cesium.com/logo-kit/cesium-ion/Cesium_ion_light_color.svg";
+    ion.alt="Cesium ion";
+    attribution.append(ion);
+  }
+  attribution.append(credits);target.after(attribution);
   const copyrights=new Map();
   let firstTile=false,disposed=false,redraw=0;
   const timeout=setTimeout(()=>!firstTile&&onFailure(),20000);
@@ -81,7 +88,6 @@ export function googleView(source,city,view,onFailure,onReady){
     if(visible)copyrights.set(tile,tile.engineData.metadata?.asset?.copyright??"");
     else copyrights.delete(tile);
     const sources=[...copyrights.values()].flatMap(s=>s.split(";")).map(s=>s.trim()).filter(Boolean);
-    if(source.provider==="ion")sources.unshift("Cesium ion");
     credits.textContent=[...new Set(sources)].join(" · ");
     attribution.hidden=target.hidden||!copyrights.size;
     if(visible&&!firstTile){firstTile=true;clearTimeout(timeout);queueMicrotask(()=>{if(!disposed)onReady();});}

@@ -214,16 +214,18 @@ const docs = process.argv[1];
   }
   class Draco {setDecoderPath(){return this;}}
   class Gltf {setDRACOLoader(){return this;}}
-  global.document = {createElement: () => ({append(){},remove(){}})};
+  global.document = {createElement: () => ({children:[], append(...items){this.children.push(...items);},remove(){}})};
   global.cancelAnimationFrame = () => {};
   const code = readFileSync(docs + '/google-tiles.js', 'utf8')
     .replace(/^import .*;$/gm, '').replaceAll('export ', '').replaceAll('import.meta.url', JSON.stringify('http://localhost/google-tiles.js'));
   const googleView = new Function('T','TilesRenderer','WGS84_ELLIPSOID','DRACOLoader','GLTFLoader',
     code + '\\nreturn googleView;')(T,TilesRenderer,ellipsoid,Draco,Gltf);
-  const view = {world:new T.Scene(), camera:new T.PerspectiveCamera(), target:{after(){}}, size:10};
+  let attribution;
+  const view = {world:new T.Scene(), camera:new T.PerspectiveCamera(), target:{after(node){attribution=node;}}, size:10};
   const tiles = googleView({}, 'salta', view, () => {}, () => {});
   const group = view.world.children[0];
   try {
+    assert.deepEqual(attribution.children.map(node=>node.alt).filter(Boolean),['Google Maps']);
     for(const size of [10,16]){
       view.size = size;
       tiles.update();
@@ -232,6 +234,12 @@ const docs = process.argv[1];
       assert(origin.clone().applyMatrix4(group.matrixWorld).distanceTo(new T.Vector3(mid,-.9,mid)) < 1e-9);
     }
   } finally {tiles.dispose();}
+  const ionTiles = googleView({provider:'ion'}, 'salta', view, () => {}, () => {});
+  try {
+    const logos = attribution.children.filter(node=>node.alt);
+    assert.deepEqual(logos.map(node=>node.alt),['Google Maps','Cesium ion']);
+    assert.match(logos[1].src,/^https:\\/\\/cesium\\.com\\/logo-kit\\//);
+  } finally {ionTiles.dispose();}
 })().catch(e => {console.error(e);process.exitCode=1;});
 """
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)

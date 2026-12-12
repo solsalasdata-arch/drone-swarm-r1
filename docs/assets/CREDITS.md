@@ -30,3 +30,5 @@ Salta real uses live Photorealistic 3D Tiles from Google Maps Platform, with
 the unmodified Google Maps attribution logo from the
 [official attribution assets](https://developers.google.com/maps/documentation/tile/policies#logo).
 Tile copyright notices are displayed per view. The tiles are not vendored.
+Views using Cesium ion also show the [official Cesium ion logo](https://cesium.com/press/)
+under its [content attribution guidelines](https://cesium.com/learn/ion/content-usage-and-attribution-guide/#the-cesium-ion-logo).
