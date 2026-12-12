@@ -32,3 +32,17 @@ the unmodified Google Maps attribution logo from the
 Tile copyright notices are displayed per view. The tiles are not vendored.
 Views using Cesium ion also show the [official Cesium ion logo](https://cesium.com/press/)
 under its [content attribution guidelines](https://cesium.com/learn/ion/content-usage-and-attribution-guide/#the-cesium-ion-logo).
+
+### Metrópolis andina: Tevy models (CC0 1.0)
+
+The GLBs in `models/` are pinned to version 1 of the following
+[Tevy catalog](https://tevy.dev/models) assets. Each model page links the
+[CC0 1.0 dedication](https://creativecommons.org/publicdomain/zero/1.0/)
+and the versioned source downloads.
+
+| Use | Models |
+| --- | --- |
+| Buildings | [Adobe House](https://tevy.dev/models/adobe-house), [Apartment Block](https://tevy.dev/models/apartment-block), [Pencil Building](https://tevy.dev/models/pencil-building), [Office Tower](https://tevy.dev/models/office-tower), [Village Church](https://tevy.dev/models/village-church) |
+| Street furniture | [City Street Lamp](https://tevy.dev/models/city-street-lamp), [Concrete Utility Pole](https://tevy.dev/models/concrete-utility-pole) (pole only), [AC Unit on Ground Blocks](https://tevy.dev/models/ac-unit-on-ground-blocks), [Black Steel Street Bollard](https://tevy.dev/models/black-steel-street-bollard), [Bus Stop](https://tevy.dev/models/bus-stop), [Newsstand Kiosk](https://tevy.dev/models/newsstand-kiosk) |
+| Vehicles and trees | [City Taxi](https://tevy.dev/models/city-taxi), [Non-Step City Bus](https://tevy.dev/models/non-step-city-bus), [Family Sedan](https://tevy.dev/models/family-sedan), [Plane Tree](https://tevy.dev/models/plane-tree) |
+| Existing simulated aircraft and birds | [Quad Rotor Recon Drone](https://tevy.dev/models/quad-rotor-recon-drone), [Hooded Crow](https://tevy.dev/models/hooded-crow) |

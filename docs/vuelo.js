@@ -340,7 +340,7 @@
     select.onchange=()=>{refresh();load3D();};
     quality.onchange=refresh;
     function chooseEnvironment(name){
-      const request=window.Vuelo3D.loadEnvironment(name);
+      const request=window.Vuelo3D.loadEnvironment(name,document.getElementById("cA"));
       environmentRequest=request;
       loadingState();
       request.then(()=>{

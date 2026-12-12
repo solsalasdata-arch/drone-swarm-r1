@@ -117,31 +117,56 @@ const gable=(()=>{
   return new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false}).translate(0,0,-.5);
 })();
 
-export function andeanCity(root,scene,pad,{overlay=false}={}){
+export function andeanCity(root,scene,pad,{overlay=false,models,low=false}={}){
   const n=scene.size, mid=(n-1)/2, batches=new Map(), buildings=[];
   const occupied=new Set(scene.static.map(([x,y])=>x+":"+y)), cables=[];
   const stamp=new T.Object3D();
   let solids=null;
+  function batch(geometry,mat,matrix,shadows=false){
+    const key=geometry.id+":"+mat.id;
+    if(!batches.has(key))batches.set(key,{geometry,mat,matrices:[],shadows:false});
+    const item=batches.get(key);
+    item.shadows||=shadows;item.matrices.push(matrix);
+  }
+  function place(name,x,z,w,h,d,turn=0,y=0,lod=1,occludes=false){
+    if(overlay)return false;
+    const asset=models?.get(name+":"+lod)??models?.get(name+":1");
+    if(!asset)return false;
+    const size=asset.bounds.getSize(new T.Vector3()), center=asset.bounds.getCenter(new T.Vector3());
+    stamp.position.set(x,y,z);stamp.rotation.set(0,turn,0);
+    stamp.scale.set(w/Math.max(size.x,.001),h/Math.max(size.y,.001),d/Math.max(size.z,.001));
+    stamp.updateMatrix();
+    const transform=stamp.matrix.clone().multiply(new T.Matrix4().makeTranslation(-center.x,-asset.bounds.min.y,-center.z));
+    for(const {geometry,mat,matrix} of asset.parts)
+      batch(geometry,mat,transform.clone().multiply(matrix),lod===1);
+    if(occludes){
+      stamp.position.y+=h/2;stamp.scale.set(w,h,d);stamp.updateMatrix();
+      const proxy=new T.Mesh(box);
+      proxy.matrixWorld.copy(stamp.matrix);solids.push(proxy);
+    }
+    return true;
+  }
   function add(geometry,mat,x,y,z,w,h,d,turn=0,tilt=0,occludes=false){
     stamp.position.set(x,y,z);stamp.scale.set(w,h,d);stamp.rotation.set(0,turn,tilt,"YXZ");
     stamp.updateMatrix();
-    const key=geometry.id+":"+mat.id;
-    if(!batches.has(key))batches.set(key,{geometry,mat,matrices:[]});
-    batches.get(key).matrices.push(stamp.matrix.clone());
+    batch(geometry,mat,stamp.matrix.clone());
     if(solids&&occludes){
       const mesh=new T.Mesh(geometry,mat);mesh.matrixWorld.copy(stamp.matrix);solids.push(mesh);
     }
   }
   const slab=(mat,x,y,z,w,h,d,turn=0,tilt=0,solid=false)=>add(box,mat,x,y,z,w,h,d,turn,tilt,solid);
   function tree(x,z,scale=1){
+    if(place("plane-tree",x,z,.35*scale,.57*scale,.35*scale,0,0,2))return;
     add(pole,trim,x,.18*scale,z,.027*scale,.36*scale,.027*scale);
     for(let k=0;k<3;k++)add(ball,treeColors[k],x+(k-1)*.074*scale,(.34+k%2*.09)*scale,z,
       .12*scale,.18*scale,.12*scale,k);
   }
   function lamp(x,z){
-    add(pole,iron,x,.19,z,.019,.38,.019);
-    slab(iron,x,.38,z,.064,.024,.064);
-    add(ball,bulb,x,.355,z,.027,.032,.027);
+    if(!place("city-street-lamp",x,z,.09,.42,.075)){
+      add(pole,iron,x,.19,z,.019,.38,.019);
+      slab(iron,x,.38,z,.064,.024,.064);
+      add(ball,bulb,x,.355,z,.027,.032,.027);
+    }
     add(disc,glow,x,.014,z,.73,1,.73);
   }
   function cable(x,y,z){
@@ -152,7 +177,8 @@ export function andeanCity(root,scene,pad,{overlay=false}={}){
     }
     const sag=t=>aerialObstruction+.29*(2*t)**2;
     for(const offset of [-.45,.45]){
-      segment(cableMetal,offset,1.13,2.26,.023);
+      if(!place("concrete-utility-pole",x+(alongX?offset:0),z+(alongX?0:offset),.084,2.26,.084))
+        segment(cableMetal,offset,1.13,2.26,.023);
       segment(stucco,offset,sag(offset),.077,.036);
     }
     for(let i=0;i<12;i++){
@@ -258,7 +284,12 @@ export function andeanCity(root,scene,pad,{overlay=false}={}){
         continue;
       }
       solids=[];
-      courtyard(x,z,.92,.188,true);
+      const type=hash(x,z,67);
+      const asset=type<.48?"apartment-block":type<.78?"pencil-building":"adobe-house";
+      const height=asset==="adobe-house"?.44:.74+hash(x,z,68)*.57;
+      if(place(asset,x,z,.84,height,.84,Math.floor(hash(x,z,69)*4)*Math.PI/2,.045,low?2:1,true))
+        add(block,curb,x,.022,z,.97,.044,.97);
+      else courtyard(x,z,.92,.188,true);
       const bounds=new T.Box3();
       for(const mesh of solids){
         if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
@@ -298,8 +329,18 @@ export function andeanCity(root,scene,pad,{overlay=false}={}){
     if(z>n-.5)z=Math.max(z,n+1.58);
     if(Math.abs(x-mid)<4.7&&z>n&&z<n+6.3)continue;
     const downtownEdge=Math.max(Math.abs(x-mid),Math.abs(z-mid));
-    if(downtownEdge<n/2+9&&hash(x,z,20)>.20)downtown(x,z);
-    else courtyard(x,z,2.78,.185,Math.hypot(ix,iz)<5);
+    if(downtownEdge<n/2+9&&hash(x,z,20)>.20){
+      const asset=hash(x,z,29)>.36?"office-tower":"pencil-building";
+      const height=2.7+3.4*hash(x,z,30);
+      if(place(asset,x,z,2.18,height,2.18,Math.floor(hash(x,z,28)*4)*Math.PI/2,.04,low||downtownEdge>n/2+4?2:1)){
+        add(block,curb,x,.02,z,2.74,.04,2.74);
+        add(ball,beacon,x,height+.046,z,.035,.035,.035);
+        place("ac-unit-on-ground-blocks",x+.49,z+.42,.22,.105,.16,0,height+.04);
+      }else downtown(x,z);
+    }else if(place(hash(x,z,29)<.72?"adobe-house":"apartment-block",x,z,2.53,.62+hash(x,z,31)*.77,2.47,
+      Math.floor(hash(x,z,28)*4)*Math.PI/2,.035,2)){
+      add(block,curb,x,.017,z,2.79,.034,2.79);
+    }else courtyard(x,z,2.78,.185,Math.hypot(ix,iz)<5);
     for(const side of [-1,1]){
       const edge=side*1.47;
       slab(amber,x+edge,.010,z,.028,.009,2.62);
@@ -321,7 +362,15 @@ export function andeanCity(root,scene,pad,{overlay=false}={}){
   add(pole,stone,mid,.15,plaza,.62,.17,.62);
   add(pole,fountain,mid,.235,plaza,.50,.032,.50);
   slab(stucco,mid,.31,plaza,.11,.27,.11);
+  place("bus-stop",mid-2.39,plaza-1.58,.52,.26,.25,0,.074);
+  place("newsstand-kiosk",mid+2.38,plaza-1.42,.39,.32,.30,0,.074);
+  for(const side of [-1,1])for(let i=0;i<4;i++)
+    place("black-steel-street-bollard",mid+side*(.65+i*.48),plaza-1.71,.046,.085,.046,0,.074);
+  place("city-taxi",mid-2.91,plaza-.42,.14,.112,.29);
+  place("family-sedan",mid+2.96,plaza+.49,.14,.107,.29,Math.PI);
+  place("non-step-city-bus",mid-2.97,plaza+.72,.20,.20,.66);
   const churchZ=n+4.55;
+  if(!place("village-church",mid,churchZ,2.2,2.35,1.66)){
   slab(rose,mid,.59,churchZ,1.44,1.18,1.17);
   churchRoof(mid,churchZ,1.18,1.53,1.25,.34,1);
   slab(doors,mid,.32,churchZ-.595,.34,.61,.032);
@@ -342,11 +391,12 @@ export function andeanCity(root,scene,pad,{overlay=false}={}){
     lamp(x+side*.28,churchZ-.77);
   }
   }
-  for(const {geometry,mat,matrices} of batches.values()){
+  }
+  for(const {geometry,mat,matrices,shadows} of batches.values()){
     const mesh=new T.InstancedMesh(geometry,mat,matrices.length);
     matrices.forEach((m,i)=>mesh.setMatrixAt(i,m));
     mesh.receiveShadow=mat!==glow;
-    mesh.castShadow=geometry===gable||walls.includes(mat);
+    mesh.castShadow=shadows||geometry===gable||walls.includes(mat);
     root.add(mesh);
   }
   scene.goals.forEach(([x,y],i)=>pad(root,x,n-1-y,i));

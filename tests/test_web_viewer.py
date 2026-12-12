@@ -362,6 +362,20 @@ const docs = process.argv[1];
   assert(ray.intersectObjects(buildings[0].meshes).length > 0);
   const litBatches = root.children.filter(mesh => mesh.material.emissiveIntensity > 1);
   assert(litBatches.length >= 3);
+  const realGeometry = new T.BoxGeometry(12,9,7);
+  const realPart = {geometry:realGeometry, mat:new T.MeshStandardMaterial(), matrix:new T.Matrix4()};
+  const realAsset = {parts:[realPart], bounds:new T.Box3(new T.Vector3(-6,-4.5,-3.5),new T.Vector3(6,4.5,3.5))};
+  const modelCity = new T.Group();
+  const modelResult = andeanCity(modelCity,scene,()=>{},{models:new Map(
+    ['apartment-block:1','pencil-building:1','adobe-house:1'].map(key=>[key,realAsset])
+  )});
+  assert(modelCity.children.some(mesh=>mesh.geometry===realGeometry&&mesh.isInstancedMesh));
+  assert.deepEqual(modelResult.cables,cables);
+  for(const [i,{bounds}] of modelResult.buildings.entries()){
+    const [x,y]=scene.static[i], z=scene.size-1-y;
+    assert(bounds.min.x>=x-.5&&bounds.max.x<=x+.5);
+    assert(bounds.min.z>=z-.5&&bounds.max.z<=z+.5);
+  }
   const batches = root.children.length;
   andeanHorizon(root,4.5);
   assert.equal(root.children.length,batches+5);
