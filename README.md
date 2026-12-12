@@ -64,9 +64,16 @@ python -m http.server -d docs               # sirve los dos visores y sus módul
 
 Se requiere Python 3.10+. La paridad con JavaScript requiere Node.js en PATH (CI usa 24.22.3 y no permite omitirla). Para reutilizar solo el núcleo, instalar `.` sin extras; `[train]`, `[eval]` y `[dev]` agregan entrenamiento, evaluación y pytest, respectivamente. Para usar solo el visor Pygame con los modelos publicados, basta con `python -m pip install '.[viz]'` (preinstalá PyTorch para CPU como arriba si corresponde). Los scripts, datos y demos viven en el checkout.
 
-### Salta (OpenStreetMap), sin cuenta ni token
+### Salta, sin cuenta ni token
 
-En ambos visores, elegí **Vuelo 3D → Salta (OpenStreetMap)**. Carga calles y plazas
+**Salta** es el entorno 3D inicial: combina el trazado del microcentro con
+edificios texturizados de Tevy ajustados a huellas compatibles. Usa fachadas
+texturizadas sobre los contornos originales donde no encaja un modelo, y
+geometría equivalente a distancia. La opción **Salta (OpenStreetMap)** conserva
+la versión de huellas extruidas; **Metrópolis andina** sigue disponible.
+Las metas se ven como puntos de entrega con un aro del color de la ruta.
+
+Los dos entornos cartográficos cargan calles y plazas
 de [OpenStreetMap](https://www.openstreetmap.org/copyright) y huellas de edificios de
 [Overture Maps](https://docs.overturemaps.org/attribution/) en un radio aproximado
 de **1,2 km** alrededor de Plaza 9 de Julio. El visor usa archivos locales, sin
@@ -79,8 +86,13 @@ mobiliario y cubiertas son reconstrucciones visuales, no fotogrametría. Si no
 carga el archivo de Overture, el visor identifica explícitamente los **volúmenes
 estimados**: hileras perimetrales con patios, derivadas de las calles reales.
 
-La grilla, a escala visual de **18 m por celda**, se superpone a la red vial al este
-de la plaza. Se omiten las huellas que tocan la grilla o su margen de seguridad;
+La grilla se superpone a la red vial al este de la plaza. En **Salta** cada
+celda equivale visualmente a **9 m**: una hilera colonial reconstruida enmarca
+las calles. FPV vuela a unos **13 m** y Seguimiento parte de **14 m**, pero
+se aleja o sube si hace falta para encuadrar a todos los drones activos. Día es
+la luz inicial; el control **Luz de Salta** permite elegir Atardecer.
+**Salta (OpenStreetMap)** conserva la escala anterior de 18 m por celda.
+Se omiten las huellas que tocan la grilla o su margen de seguridad;
 así solo los edificios y cables del episodio ocupan celdas fijas. Las aves y los
 colores de las rutas siguen los datos de cada episodio. No hay alineación
 celda por calle ni validación para navegación real.

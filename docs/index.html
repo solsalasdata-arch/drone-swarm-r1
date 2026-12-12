@@ -51,9 +51,10 @@
     <button id="restart">Reiniciar</button>
     <label>Vista <select id="view"><option value="3d">Vuelo 3D</option><option value="flight">Vuelo 2D</option><option value="grid">Grilla clásica</option></select></label>
     <button id="top" type="button" aria-pressed="false" disabled>Vista cenital</button>
-    <label>Entorno 3D <select id="flight-environment" disabled><option value="urban">Ciudad urbana</option><option value="andean">Metrópolis andina</option><option value="salta">Salta (OpenStreetMap)</option><option value="google">Salta real (Google 3D Tiles)</option></select></label>
+    <label>Entorno 3D <select id="flight-environment" disabled><option value="hybrid">Salta</option><option value="urban">Ciudad urbana</option><option value="andean">Metrópolis andina</option><option value="salta">Salta (OpenStreetMap)</option><option value="google">Salta real (Google 3D Tiles)</option></select></label>
     <label>Cámara 3D <select id="flight-camera" disabled><option value="chase">Seguimiento</option><option value="orbit">Órbita</option><option value="aerial">Panorámica aérea</option><option value="top">Cenital</option><option value="fpv">FPV · Dron 1</option></select></label>
     <label>Calidad 3D <select id="flight-quality" disabled><option value="auto">Automática</option><option value="high">Alta</option><option value="medium">Media</option><option value="low">Baja</option></select></label>
+    <label id="flight-lighting-control" hidden>Luz de Salta <select id="flight-lighting"><option value="day">Día</option><option value="dusk">Atardecer</option></select></label>
   </div>
   <div id="missing">No se encontró <code>episodios.js</code>. Generalo con <code>python export_episodes.py</code>.</div>
   <p id="flight-notice" class="sub" role="status" hidden></p>
