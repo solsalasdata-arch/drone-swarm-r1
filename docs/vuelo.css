@@ -1,5 +1,6 @@
 .flight3d { touch-action:none; cursor:grab; }
 canvas[hidden] { display:none; }
+#flight-lighting-control[hidden] { display:none; }
 .flight3d:active { cursor:grabbing; }
 .flight3d-contact { outline:3px solid #f16455; outline-offset:-4px; }
 .flight-google-config:not([hidden]) { display:flex; flex-wrap:wrap; align-items:end; gap:8px; margin:10px 0; }
