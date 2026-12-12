@@ -389,6 +389,46 @@ const docs = process.argv[1];
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
 
 
+def test_imported_drone_camera_faces_the_flight_heading(node):
+    script = r"""
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const {pathToFileURL} = require('node:url');
+const docs = process.argv[1];
+(async()=>{
+  const T = await import(pathToFileURL(docs + '/vendor/three.module.min.js'));
+  const source = fs.readFileSync(docs + '/vuelo3d.js','utf8');
+  const assets = fs.readFileSync(docs + '/andean-models.js','utf8');
+  const flyingModel = new Function('T', 'clone', assets.slice(assets.indexOf('export function modelScale'))
+    .replaceAll('export ', '') + '\nreturn flyingModel;')(T, scene=>scene.clone());
+  const drone = new Function('T', 'modelAPI', `
+    const sphere=new T.SphereGeometry(), cylinder=sphere, rotorDisc=sphere, lightCone=sphere, rim=sphere, plane=sphere;
+    const material=(color,props)=>new T.MeshStandardMaterial({color,...props});
+    const graphite=material(0), paint=new Proxy({}, {get:()=>graphite}), rotorBlur=graphite, beamMaterial=graphite, shadowMat=graphite;
+    const mesh=(parent,geometry,mat,x,y,z)=>{
+      const m=new T.Mesh(geometry,mat); m.position.set(x,y,z); parent.add(m); return m;
+    };
+    const box=(parent,mat,...args)=>mesh(parent,sphere,mat,...args);
+  `+source.slice(source.indexOf('function drone('),source.indexOf('function bird('))
+    +'\nreturn drone;')(T,{flyingModel});
+  const imported=new T.Group();
+  const gimbal=new T.Object3D();gimbal.name='gimbal';gimbal.position.z=1;imported.add(gimbal);
+  const asset={scene:imported, bounds:new T.Box3(new T.Vector3(-1,-1,-1),new T.Vector3(1,1,1))};
+  const parent=new T.Group();
+  for (const assetOrFallback of [asset,undefined]) {
+    const {model}=drone(parent,0,true,assetOrFallback);
+    const lens=assetOrFallback?model.getObjectByName('gimbal'):model.children.find(mesh=>mesh.position.z===-.241);
+    model.position.set(3,1.9,5);
+    model.rotation.y=Math.PI/3;
+    const lensBearing=lens.getWorldPosition(new T.Vector3()).sub(model.position).setY(0).normalize();
+    const fpvHeading=new T.Vector3(0,0,-1).applyAxisAngle(new T.Vector3(0,1,0),model.rotation.y);
+    assert(lensBearing.dot(fpvHeading)>.999);
+  }
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
+
+
 def test_chase_frames_active_drones_after_damping(node):
     script = r"""
 const assert = require('node:assert/strict');

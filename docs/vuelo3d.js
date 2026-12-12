@@ -403,7 +403,7 @@ function drone(parent,color,dark,asset) {
   mesh(model,sphere,paint.glass,0,-.079,-.214,.046,.040,.029);
   mesh(model,sphere,paint.silver,0,-.081,-.233,.027,.027,.011);
   mesh(model,sphere,paint.glass,0,-.081,-.241,.018,.018,.009);
-  const visual=modelAPI?.flyingModel(asset,.75,.25,.71);
+  const visual=modelAPI?.flyingModel(asset,.75,.25,.71,Math.PI);
   if(visual){
     for(const child of [...model.children])if(child!==occludedModel)child.removeFromParent();
     rotors.length=0;discs.length=0;
