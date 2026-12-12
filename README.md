@@ -64,13 +64,15 @@ python -m http.server -d docs               # sirve los dos visores y sus módul
 
 Se requiere Python 3.10+. La paridad con JavaScript requiere Node.js en PATH (CI usa 24.22.3 y no permite omitirla). Para reutilizar solo el núcleo, instalar `.` sin extras; `[train]`, `[eval]` y `[dev]` agregan entrenamiento, evaluación y pytest, respectivamente. Para usar solo el visor Pygame con los modelos publicados, basta con `python -m pip install '.[viz]'` (preinstalá PyTorch para CPU como arriba si corresponde). Los scripts, datos y demos viven en el checkout.
 
-### Salta, sin cuenta ni token
+### Metrópolis andina y Salta, sin cuenta ni token
 
-**Salta** es el entorno 3D inicial: combina el trazado del microcentro con
+**Metrópolis andina** es el entorno 3D inicial en ambos visores: muestra el
+enjambre entre torres de 8–25 pisos, con fachadas a pie de calle.
+**Salta híbrida** combina el trazado del microcentro con
 edificios texturizados de Tevy ajustados a huellas compatibles. Usa fachadas
 texturizadas sobre los contornos originales donde no encaja un modelo, y
 geometría equivalente a distancia. La opción **Salta (OpenStreetMap)** conserva
-la versión de huellas extruidas; **Metrópolis andina** sigue disponible.
+la versión de huellas extruidas.
 Las metas se ven como puntos de entrega con un aro del color de la ruta.
 
 Los dos entornos cartográficos cargan calles y plazas
@@ -87,10 +89,10 @@ carga el archivo de Overture, el visor identifica explícitamente los **volúmen
 estimados**: hileras perimetrales con patios, derivadas de las calles reales.
 
 La grilla se superpone a la red vial al este de la plaza. En **Salta** cada
-celda equivale visualmente a **9 m**: una hilera colonial reconstruida enmarca
-las calles. FPV vuela a unos **13 m** y Seguimiento parte de **14 m**, pero
-se aleja o sube si hace falta para encuadrar a todos los drones activos. Día es
-la luz inicial; el control **Luz de Salta** permite elegir Atardecer.
+celda equivale visualmente a **9 m**: medianeras de 4–8 pisos enmarcan las
+calles. Seguimiento y Panorámica buscan una vista entre las fachadas, pero
+suben si hace falta para ver a todo el enjambre activo. Día es la luz inicial de
+ambas ciudades; el control **Luz 3D** permite elegir Atardecer.
 Los revoques usan texturas [CC0 acreditadas](docs/assets/CREDITS.md). El cableado
 decorativo corre por las fachadas o pasa por encima de la banda de vuelo;
 no interviene en los [resultados experimentales](RESULTADOS.md).

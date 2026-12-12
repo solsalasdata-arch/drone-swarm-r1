@@ -45,6 +45,10 @@ for(const page of ["index","simulador"]){
         if(typeof playing!=="undefined")playing=false;
         const quality=document.getElementById("flight-quality");
         if(quality)quality.value="low";
+        for(const canvas of document.querySelectorAll("#cA,#cB")){
+          canvas.dataset.captureSize=canvas.width;
+          canvas.width=canvas.height=256;
+        }
       });
       const paintText=CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText=function(text,...args){
@@ -68,8 +72,8 @@ for(const page of ["index","simulador"]){
       const shown=id=>getComputedStyle(e(id)).display!=="none";
       await wait(()=>!e("flight-environment").disabled&&e("flight-loading").hidden);
       playing=false;
-      if(e("flight-environment").value!=="hybrid"||e("flight-lighting").value!=="day"||!shown("flight-lighting-control"))
-        throw Error("Salta daylight is not the default");
+      if(e("flight-environment").value!=="andean"||e("flight-lighting").value!=="day"||!shown("flight-lighting-control"))
+        throw Error("Metrópolis daylight is not the default");
       const snapshots=()=>["sA","sB"].map(id=>e(id).textContent).join("|");
       const step=snapshots();
       select("flight-quality","low");
@@ -129,7 +133,8 @@ for(const page of ["index","simulador"]){
             const mix=(a,b,u)=>a+(b-a)*u, u=fraction*fraction*(3-2*fraction);
             const active=frame.p.flatMap(([x,y],i)=>{
               if(frame.r[i]&&(prev.r[i]||fraction===1))return [];
-              const altitude=mix(prev.r[i]?.28:1.34,frame.r[i]?.28:1.34,u)+
+              const cruising=e("flight-environment").value==="hybrid"?1.34:1.91;
+              const altitude=mix(prev.r[i]?.28:cruising,frame.r[i]?.28:cruising,u)+
                 (frame.r[i]?0:.046*Math.sin(now/173+i));
               return [new T.Vector3(mix(prev.p[i][0],x,u),altitude,scene.size-1-mix(prev.p[i][1],y,u))];
             });
@@ -147,8 +152,12 @@ for(const page of ["index","simulador"]){
         if(!results.cA||(!results.cB&&!window.viewerQA.singlePanel))throw Error("No active swarm in chase");
         return results;
       }
-      window.viewerQA={e,select,checkChase};
+      window.viewerQA={e,select,wait,checkChase};
       const modes={}, preset=e("scene")?"scene":"preset";
+      checkChase(()=>select(preset,"colaborativo"));
+      playing=false;
+      select("flight-environment","andean");
+      await wait(()=>e("flight-loading").hidden);
       for(const {value} of e(preset).options){
         modes[value]=checkChase(()=>select(preset,value));
         playing=false;
@@ -157,26 +166,32 @@ for(const page of ["index","simulador"]){
       }
       return {colors:routes.length,step,helipads:window.helipadText.length,modes};
     })()`);
-    console.log(page+": Salta daylight; environment/camera/light preserved both episode steps; "+result.colors+
+    console.log(page+": Metrópolis daylight by default; environment/camera/light preserved both episode steps; "+result.colors+
       " drone/route/delivery colors matched; no helipad labels.");
-    console.log(page+": chase framed both panels inside the frontage at steps 0 and 1: "+JSON.stringify(result.modes));
+    console.log(page+": hybrid chase checked; Metrópolis framed both panels at steps 0 and 1: "+JSON.stringify(result.modes));
     if(shots&&page==="index"){
-      const clip=await run(`(()=>{
+      await run(`(()=>{
         const {e,select}=viewerQA, draw=window.Vuelo3D.draw;
         select("scene","colaborativo");
         playing=false;viewerQA.singlePanel=true;
         window.Vuelo3D.draw=(canvas,...args)=>canvas.id==="cB"||draw(canvas,...args);
+        e("cA").width=e("cA").height=Number(e("cA").dataset.captureSize);
         select("flight-quality","high");
-        const b=e("cA").nextElementSibling.getBoundingClientRect();
-        return {x:b.left,y:b.top+scrollY,width:b.width,height:b.height,scale:1};
       })()`);
-      for(const [camera,step] of [["aerial",12],["chase",1],["fpv",4]]){
-        await run(`(()=>{
-          const {e,checkChase}=viewerQA;e("ep").value=2;e("flight-camera").value="${camera}";t=${step};
+      for(const [environment,camera,step] of [["andean","aerial",12],["andean","chase",1],["andean","fpv",4],["hybrid","chase",1]]){
+        const clip=await run(`(async()=>{
+          const {e,select,wait,checkChase}=viewerQA;
+          if(e("flight-environment").value!=="${environment}"){
+            select("flight-environment","${environment}");
+            await wait(()=>e("flight-loading").hidden);
+          }
+          e("ep").value=2;e("flight-camera").value="${camera}";t=${step};
           if("${camera}"==="chase")checkChase(update);else update();
+          const b=e("cA").nextElementSibling.getBoundingClientRect();
+          return {x:b.left+scrollX,y:b.top+scrollY,width:b.width,height:b.height,scale:1};
         })()`);
         const shot=await call("Page.captureScreenshot",{format:"png",clip,captureBeyondViewport:true});
-        writeFileSync(join(shots,"salta-ecc-rework-"+camera+".png"),Buffer.from(shot.data,"base64"));
+        writeFileSync(join(shots,"pr18-"+environment+"-"+camera+".png"),Buffer.from(shot.data,"base64"));
       }
     }
     assert.equal(errors.length,0,JSON.stringify(errors).slice(0,3500));

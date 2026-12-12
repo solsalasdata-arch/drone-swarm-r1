@@ -528,19 +528,19 @@ function setup(target, canvas){
 }
 function setLighting(v,dark){
   const {world,ambient,sun}=v;
-  const salta=mappedCity(v.environment), hybrid=v.environment==="hybrid";
+  const salta=mappedCity(v.environment), street=v.environment==="hybrid"||v.environment==="andean";
   world.background=dark?null:v.hdr||skyTexture;
   world.backgroundRotation.y=2.15;world.backgroundBlurriness=.035;
   world.environment=v.hdr||null;
   world.environmentIntensity=localCity(v.environment)?.48:dark?.31:.56;world.environmentRotation.y=2.15;
   world.fog.color.setHex(dark?0x334760:0x50414e);
   world.fog.density=salta?.016:dark?.027:.040;
-  ambient.color.setHex(hybrid?0xd1e0ee:dark?0xb5ceff:0xffddc9);
+  ambient.color.setHex(street?0xd1e0ee:dark?0xb5ceff:0xffddc9);
   ambient.groundColor.setHex(dark?0x465475:0x867d93);
   ambient.intensity=salta?1.12:localCity(v.environment)?.88:dark?1.27:1.15;
-  sun.color.setHex(hybrid?0xffdec0:dark?0xffd5ad:0xffc48f);
-  sun.intensity=hybrid?1.84:salta?1.52:localCity(v.environment)?1.22:dark?.94:2;
-  if(hybrid){
+  sun.color.setHex(street?0xffdec0:dark?0xffd5ad:0xffc48f);
+  sun.intensity=street?1.84:salta?1.52:dark?.94:2;
+  if(street){
     andean.setAndeanDaylight(v.horizon,v.daylight);
     const mid=(v.size-1)/2;
     if(v.daylight){
@@ -714,13 +714,15 @@ function clearChase(eye,aim,bounds,camera,active,buildings,minElevation){
     if(tryPose(vertical,overheadBounds,Math.min(distance,camera.far*.85)))return;
   }
 }
-function canyonChase(eye,aim,bounds,camera,active,buildings,n){
+function canyonChase(eye,aim,bounds,camera,active,buildings,n,aerial=false){
   bounds.getCenter(aim);
-  const heading=active[0].model.rotation.y;
+  const heading=aerial?.38:active[0].model.rotation.y;
   const axis=Math.round(heading/(Math.PI/2))*Math.PI/2;
   const bearings=[heading,axis,axis+Math.PI/2,axis-Math.PI/2,axis+Math.PI,heading+.72,heading-.72];
-  for(const [height,radius] of [[1.57,2.15],[1.9,2.15],[2.4,2.15],[3.1,2.15],[4.2,2.15],
-    [5.2,1.25],[6.5,.60],[8,.12],[12,.025]]){
+  const streetPoses=[[1.57,2.15],[1.9,2.15],[2.4,2.15],[3.1,2.15]];
+  const raisedPoses=[[4.2,2.15],
+    [5.2,1.25],[6.5,.60],[8,.12],[12,.025]];
+  for(const [height,radius] of aerial?[[3.0,2.6],...raisedPoses]:[...streetPoses,...raisedPoses]){
     for(const angle of bearings){
       eye.set(aim.x+Math.sin(angle)*radius,Math.max(height,aim.y+.04),aim.z+Math.cos(angle)*radius);
       fitChase(eye,aim,bounds,camera);
@@ -745,7 +747,8 @@ function updateCamera(v,now,landed){
   }
   const first=v.drones[0], yaw=first.model.rotation.y;
   const hybrid=v.environment==="hybrid";
-  if(hybrid){
+  const street=hybrid||v.environment==="andean";
+  if(street){
     v.renderer.toneMapping=v.daylight?T.ACESFilmicToneMapping:cameraLooks[mode].toneMapping;
     v.renderer.toneMappingExposure=v.daylight?1.03:cameraLooks[mode].exposure;
   }
@@ -766,8 +769,8 @@ function updateCamera(v,now,landed){
     const farthest=swarmBounds.max.z, spread=Math.hypot(swarmBounds.max.x-swarmBounds.min.x,swarmBounds.max.z-swarmBounds.min.z);
     swarmBounds.getCenter(center);
     swarmBounds.expandByScalar(.48);
-    if(mode==="chase"&&hybrid){
-      canyonChase(eye,aim,swarmBounds,camera,active,v.buildings,n);
+    if(street){
+      canyonChase(eye,aim,swarmBounds,camera,active,v.buildings,n,lowAerial);
       camera.position.copy(eye);controls.target.copy(aim);
       camera.lookAt(aim);
     }else if(lowAerial){
@@ -796,7 +799,7 @@ function updateCamera(v,now,landed){
     else camera.position.set(mid+n*.28,n*.76,mid+n*.78);
     controls.update();
   }
-  if((mode==="chase"&&!hybrid)||lowAerial){
+  if(!street&&(mode==="chase"||lowAerial)){
     const alpha=changed||!v.cameraTime||reducedMotion.matches ? 1 :
       Math.max(.06,1-Math.exp(-Math.max(0,now-v.cameraTime)/135));
     camera.position.lerp(eye,alpha);controls.target.lerp(aim,alpha);
@@ -812,7 +815,7 @@ function updateCamera(v,now,landed){
   first.model.visible=mode!=="fpv";first.marker.visible=mode!=="fpv";
   if(mode==="fpv"){first.estimate.visible=false;first.estimateLink.visible=false;}
   if(v.bokeh){
-    v.bokeh.enabled=mode!=="top"&&mode!=="aerial"&&!(hybrid&&v.daylight);
+    v.bokeh.enabled=mode!=="top"&&mode!=="aerial"&&!(street&&v.daylight);
     v.bokeh.uniforms.focus.value=mode==="fpv"?4:camera.position.distanceTo(center);
   }
   if(v.film)v.film.uniforms.time.value=Math.floor(now/45)%100;
@@ -903,7 +906,7 @@ function rebuild(v,scene,frame,colors,environment){
   }
   rebuildAirborne(v,frame,colors,dark,models);
   v.sun.position.set(-n*.65,n*.88,n*.10);v.sun.target.position.set(mid,0,mid);
-  if(environment==="hybrid")setLighting(v,dark);
+  if(environment==="hybrid"||environment==="andean")setLighting(v,dark);
   Object.assign(v.sun.shadow.camera,{left:-n,right:n,top:n,bottom:-n,far:n*4});
   v.sun.shadow.camera.updateProjectionMatrix();
   v.renderer.shadowMap.needsUpdate=true;
@@ -971,7 +974,8 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
   const environment=environmentSetting();
   updateScene(v,scene,frame,colors,environment);
   const hybrid=environment==="hybrid";
-  if(hybrid){
+  const street=hybrid||environment==="andean";
+  if(street){
     const daylight=document.getElementById("flight-lighting")?.value!=="dusk";
     if(v.daylight!==daylight){v.daylight=daylight;setLighting(v,true);}
   }
@@ -986,7 +990,7 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     d.model.rotation.set(0,a+delta*u,Math.sin(u*Math.PI)*delta*.12,"YXZ");
     d.rotors.forEach((r,j)=>r.rotation.y=arrived?j:now*(j%2 ? .048 : -.048));
     d.discs.forEach(disc=>disc.visible=!arrived);
-    d.downlight.visible=!arrived&&v.level!=="low"&&!(hybrid&&v.daylight);
+    d.downlight.visible=!arrived&&v.level!=="low"&&!(street&&v.daylight);
     d.marker.position.set(x,h-.14,z); d.marker.material.color.set(frame.hit?.[i]?0xff5036:d.color);
     d.marker.material.opacity=frame.hit?.[i]?1:hybrid?.32:localCity(environment)&&cameraSetting()==="aerial"?.23:.65;
     if(hybrid){

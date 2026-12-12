@@ -31,7 +31,7 @@ const doors=surface(0x402e2b), glass=surface(0x8c6141,0xa55d21);
 const lawn=surface(0x2f463b), stone=surface(0x8c8177), road=surface(0x343e4b);
 const districtGround=surface(0x514b3d), yard=surface(0x65664d);
 const curb=surface(0x68645e), avenue=surface(0x46505b);
-const stripe=surface(0xb79862,0x493517), treeColors=[0x304d3f,0x42614c,0x617155].map(c=>surface(c));
+const treeColors=[0x304d3f,0x42614c,0x617155].map(c=>surface(c));
 const bulb=surface(0xffd7a3,0xffbd70);bulb.emissiveIntensity=1.8;
 const windowLight=[0xc99567,0xe4cfaf,0x4c474a,0x92a9bf].map((c,i)=>{
   const mat=surface(c,i===2?0:c);mat.emissiveIntensity=i===2?0:i===0?1.08:.80;return mat;
@@ -134,7 +134,7 @@ const gable=(()=>{
   return new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false}).translate(0,0,-.5);
 })();
 
-export function saltaStreetWires(n){
+export function saltaStreetWires(n,acrossStreet=true){
   const spans=[];
   for(const side of [-1,1]){
     const edge=side<0?-.5:n-.5;
@@ -148,8 +148,8 @@ export function saltaStreetWires(n){
       spans.push({from:[edge+side*.31,.97,i],to:[edge+side*.43,.72,i+.28],sag:.03});
     }
   }
-  for(const t of [1,n-2])for(let k=0;k<3;k++){
-    spans.push({from:[t+k*.055,2.73+k*.065,-.85],to:[t+.22+k*.055,2.62+k*.065,n-.15],sag:.38+k*.052,overhead:true});
+  if(acrossStreet)for(const t of [1,n-2])for(let k=0;k<3;k++){
+    spans.push({from:[t+k*.055,3.34+k*.065,-.85],to:[t+.22+k*.055,3.23+k*.065,n-.15],sag:.38+k*.052,overhead:true});
   }
   return spans;
 }
@@ -180,6 +180,7 @@ function wireMesh(wires){
 
 export function andeanCity(root,scene,pad,{overlay=false,models,low=false,district,hybrid=false}={}){
   const n=scene.size, mid=(n-1)/2, batches=new Map(), buildings=[];
+  const metro=!overlay&&!district, street=hybrid||metro;
   const occupied=new Set(scene.static.map(([x,y])=>x+":"+y)), cables=[];
   const stamp=new T.Object3D();
   const decorativeWires=[];
@@ -318,8 +319,31 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
       }
     }
   }
+  function metroTower(x,z,floors,frontage=false){
+    const story=.19, base=.034, height=floors*story;
+    const glazed=hash(x,z,82)>.56;
+    const facade=glazed?towerGlass[Math.floor(hash(x,z,38)*towerGlass.length)]:
+      saltaWalls[Math.floor(hash(x,z,41)*saltaWalls.length)];
+    slab(facade,x,base+height/2,z,.976,height,.976,0,0,true);
+    slab(glazed?towerConcrete:saltaTrim,x,base+height+.018,z,1,.036,1,0,0,true);
+    for(const turn of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
+      const dx=Math.round(Math.sin(turn)), dz=Math.round(Math.cos(turn));
+      const panel=(mat,u,y,w,h)=>slab(mat,x+u*dz+.493*dx,y,z-u*dx+.493*dz,w,h,.014,turn);
+      for(let floor=0;floor<floors;floor++){
+        const y=base+(floor+.5)*story;
+        panel(saltaTrim,0,y+story*.41,.989,.026);
+        for(const u of [-.31,0,.31]){
+          const door=floor===0&&u===0;
+          const material=door?doors:hash(x+u,z+floor,92)>.97?windowLight[1]:saltaGlass;
+          panel(material,u,y,door?.19:glazed?.274:.184,door?.178:glazed?.135:.117);
+        }
+      }
+      if(glazed||!frontage)for(const u of [-.47,-.154,.154,.47])
+        panel(towerConcrete,u,base+height/2,.020,height);
+    }
+  }
   function streetWiring(){
-    const wires=saltaStreetWires(n);
+    const wires=saltaStreetWires(n,hybrid);
     decorativeWires.push(...wires);
     for(const {from:[x,y,z], to:[tx,ty,tz], overhead} of wires){
       if(overhead){
@@ -347,10 +371,11 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
       strip(stone,0,.32,.046,n+.42,.036,.23);
       strip(curb,0,.205,.048,n+.42,.04,.035);
       for(let i=0;i<n;i++){
-        const t=i-mid, [x,z]=point(t,.84), [px,pz]=point(t,.305), floors=2+(hash(x,z,87)>.62?1:0);
-        const tower=side===0&&i===Math.floor(n*.26);
+        const t=i-mid, [x,z]=point(t,.84), [px,pz]=point(t,.305);
+        const variation=hash(x,z,87), tower=hybrid&&side===0&&i===Math.floor(n*.26);
         solids=[];
-        colonial(x,z,1,.82,turn,floors,!tower&&i%5===1);
+        if(hybrid)colonial(x,z,1,.82,turn,4+Math.floor(variation*3),!tower&&i%5===1);
+        else metroTower(x,z,8+Math.floor(variation*9),true);
         if(tower){
           slab(rose,x,1.31,z,.38,2.62,.38,0,0,true);
           for(const y of [1.06,1.51,1.94,2.38,2.63])slab(stucco,x,y,z,.43,.052,.43,0,0,true);
@@ -455,18 +480,6 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
   if(!overlay){
   const groundSize=district?182:116;
   slab(district?districtGround:road,mid,-.058,mid,groundSize,.11,groundSize);
-  if(!district)
-  for(const side of [-1,1]){
-    const edge=mid+side*(n/2+.28);
-    slab(avenue,edge,.001,mid,.56,.006,n+.56);
-    slab(avenue,mid,.002,edge,n+.56,.006,.56);
-    slab(amber,edge+side*.32,.010,mid,.023,.009,n+1.11);
-    slab(amber,mid,.010,edge+side*.32,n+1.11,.009,.023);
-    for(let t=0;t<n;t++){
-      if(t%2===0){lamp(edge,t);lamp(t,edge);}
-      else {tree(edge+side*.37,t,.74);tree(t,edge+side*.37,.74);}
-    }
-  }
   }
   for(let x=0;x<n;x++)for(let y=0;y<n;y++){
     const z=n-1-y;
@@ -486,14 +499,15 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
       if(hybrid){
         const front=[[0,1], [1,0], [0,-1], [-1,0]].findIndex(([dx,dz])=>!occupied.has((x+dx)+":"+(y-dz)));
         slab(curb,x,.028,z,1,.056,1);
-        colonial(x,z,.93,.93,Math.max(0,front)*Math.PI/2,2+Math.floor(type*3),type<.46);
-      }else if(place(asset,x,z,.84,height,.84,Math.floor(hash(x,z,69)*4)*Math.PI/2,.045,low?2:1,true)){
+        colonial(x,z,1,1,Math.max(0,front)*Math.PI/2,4+Math.floor(type*5),type<.46);
+      }else if(metro)metroTower(x,z,8+Math.floor(type*18));
+      else if(place(asset,x,z,.84,height,.84,Math.floor(hash(x,z,69)*4)*Math.PI/2,.045,low?2:1,true)){
         add(block,curb,x,.022,z,.97,.044,.97);
         if(!low&&asset!=="adobe-house"&&hash(x,z,70)>.42)
           place("ac-unit-on-ground-blocks",x+.18,z+.11,.13,.065,.12,0,.045+height);
       }else courtyard(x,z,.92,.188,true);
       recordBuilding();
-    }else if(hybrid){
+    }else if(street){
       if(x%3!==1&&y%3!==1)slab(avenue,x,.033,z,.97,.003,.97);
       if(x%3===1&&y%3!==1)slab(streetMark,x,.035,z,.013,.001,.34);
       if(y%3===1&&x%3!==1)slab(streetMark,x,.035,z,.34,.001,.013);
@@ -504,30 +518,10 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
           slab(curb,x+dx*.329,.044,z+dz*.329,dx?.021:w,.026,dz?.021:d);
         }
       }
-    }else if(!overlay&&!district){
-      const ns=(x+1)%4===0||x===Math.floor(n/2), ew=y%4===1;
-      if(ns){
-        slab(avenue,x,.001,z,.53,.005,1.005);
-        for(const side of [-1,1])slab(curb,x+side*.319,.013,z,.111,.026,1.004);
-        slab(stripe,x,.008,z,.017,.008,.36);
-      }
-      if(ew){
-        slab(avenue,x,.004,z,1.004,.006,.53);
-        slab(stripe,x,.008,z,.36,.008,.018);
-      }
-      if(ns||ew)lamp(x-.36,z+.32);
-      for(const [dx,dz,w,d] of [[-1,0,.17,1],[1,0,.17,1],[0,-1,1,.17],[0,1,1,.17]])
-        if(occupied.has((x+dx)+":"+(y-dz)))slab(curb,x+dx*.391,.019,z+dz*.391,w,.038,d);
-      if(y%3===0){
-        slab(stone,x+.39,.02,z+.15,.155,.041,.415);
-        if(y%2===0)tree(x+.39,z+.19,.72);
-        else lamp(x+.40,z+.18);
-      }
-      if(x%3===1&&y%3===1)lamp(x-.41,z-.32);
     }
   }
+  if(street)streetCanyon();
   if(district){
-    if(hybrid)streetCanyon();
     district({root,mid,n,low,hybrid,place,tree,lamp,slab,decorativeWires,buildingMaterials:{walls,saltaWalls,tile,greyRoof,towerGlass,towerConcrete,road,lawn,yard,stone,stucco,saltaTrim,iron,windowLight,saltaGlass,streetMark},buildings});
   }else if(!overlay){
   const pitch=3.55;

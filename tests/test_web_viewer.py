@@ -505,19 +505,22 @@ const docs = process.argv[1];
   const {buildings,cables} = andeanCity(root,scene,(_,x,z,i) => pads.push([x,z,i]));
   assert.equal(JSON.stringify(scene), original);
   assert.deepEqual(pads, [[2,4,0],[8,3,1]]);
-  assert.equal(buildings.length, 2);
+  assert.equal(buildings.length, 2+4*scene.size);
   assert.deepEqual(cables,[{cell:[4,6],position:[4,1.91,3]}]);
-  buildings.forEach(({bounds},i) => {
+  buildings.slice(0,2).forEach(({bounds},i) => {
     const [x,y] = scene.static[i], z = scene.size-1-y;
     assert(bounds.min.x >= x-.5 && bounds.max.x <= x+.5);
     assert(bounds.min.z >= z-.5 && bounds.max.z <= z+.5);
+    assert.equal(bounds.max.x-bounds.min.x,1);
+    assert(bounds.max.y>=8*.19&&bounds.max.y<=25*.19+.071);
   });
-  assert(root.children.every(mesh => mesh.isInstancedMesh));
+  assert(root.children.every(mesh => mesh.isInstancedMesh||mesh.userData.saltaGeometry));
+  assert(buildings.slice(2).every(({bounds})=>bounds.max.y>=8*.19));
   assert(root.children.some(mesh => mesh.count > 100));
-  const ray = new T.Raycaster(new T.Vector3(2,4,6),new T.Vector3(0,-1,0));
-  assert.equal(ray.intersectObjects(buildings[0].meshes).length,0);
-  ray.ray.origin.z -= .40;
+  const ray = new T.Raycaster(new T.Vector3(2,6,6),new T.Vector3(0,-1,0));
   assert(ray.intersectObjects(buildings[0].meshes).length > 0);
+  ray.ray.origin.z -= .51;
+  assert.equal(ray.intersectObjects(buildings[0].meshes).length,0);
   const litBatches = root.children.filter(mesh => mesh.material.emissiveIntensity > 1);
   assert(litBatches.length >= 3);
   const realGeometry = new T.BoxGeometry(12,9,7);
@@ -529,7 +532,7 @@ const docs = process.argv[1];
   )});
   assert(modelCity.children.some(mesh=>mesh.geometry===realGeometry&&mesh.isInstancedMesh));
   assert.deepEqual(modelResult.cables,cables);
-  for(const [i,{bounds}] of modelResult.buildings.entries()){
+  for(const [i,{bounds}] of modelResult.buildings.slice(0,2).entries()){
     const [x,y]=scene.static[i], z=scene.size-1-y;
     assert(bounds.min.x>=x-.5&&bounds.max.x<=x+.5);
     assert(bounds.min.z>=z-.5&&bounds.max.z<=z+.5);
@@ -547,6 +550,7 @@ const docs = process.argv[1];
   const wire = hybridCity.children.find(mesh=>mesh.userData.saltaGeometry);
   assert(wire?.geometry.index.count>12_000);
   assert(hybrid.buildings.some(({bounds})=>bounds.min.z<-.5));
+  assert(hybrid.buildings.slice(0,2).every(({bounds})=>bounds.max.y>=4/3&&bounds.max.y<=8/3+.08));
   const batches = root.children.length;
   andeanHorizon(root,4.5);
   assert.equal(root.children.length,batches+5);
