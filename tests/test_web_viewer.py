@@ -534,6 +534,19 @@ const docs = process.argv[1];
     assert(bounds.min.x>=x-.5&&bounds.max.x<=x+.5);
     assert(bounds.min.z>=z-.5&&bounds.max.z<=z+.5);
   }
+  const hybridCity = new T.Group();
+  const originalMaterial = realPart.mat;
+  const atlas = new T.Texture();
+  originalMaterial.map = atlas;
+  const hybrid = andeanCity(hybridCity,scene,()=>{},{hybrid:true,district(){},models:new Map(
+    ['apartment-block:1','adobe-house:1'].map(key=>[key,realAsset])
+  )});
+  const hybridParts = hybridCity.children.filter(mesh=>mesh.geometry===realGeometry);
+  assert(hybridParts.length>0&&hybridParts.every(mesh=>mesh.material!==originalMaterial));
+  assert.equal(originalMaterial.map,atlas);
+  const wire = hybridCity.children.find(mesh=>mesh.userData.saltaGeometry);
+  assert(wire?.geometry.index.count>12_000);
+  assert(hybrid.buildings.some(({bounds})=>bounds.min.z<-.5));
   const batches = root.children.length;
   andeanHorizon(root,4.5);
   assert.equal(root.children.length,batches+5);
@@ -597,8 +610,8 @@ const docs = process.argv[1];
   const T = await import(pathToFileURL(docs + '/vendor/three.module.min.js'));
   const source = readFileSync(docs + '/vuelo3d.js', 'utf8');
   const cameraCode = source.slice(source.indexOf('const cameraSetting'), source.indexOf('function rebuild'));
-  const {updateCamera: update, clearChase} = new Function('T', 'cameraLooks', 'document', 'mix', 'reducedMotion','localCity','mappedCity',
-    cameraCode + '\nreturn {updateCamera,clearChase};')(T, {chase: {fov: 58, near: .1}},
+  const {updateCamera: update, clearChase, chaseBlocked} = new Function('T', 'cameraLooks', 'document', 'mix', 'reducedMotion','localCity','mappedCity',
+    cameraCode + '\nreturn {updateCamera,clearChase,chaseBlocked};')(T, {chase: {fov: 58, near: .1}},
       {getElementById: () => ({value: 'chase'})}, (a,b,t) => a+(b-a)*t, {matches: false},()=>false,()=>false);
   const points = [[0, 1.9, 0], [10, 2, 9], [0, 1.9, 10], [10, 2, 0]];
   const drones = points.map(() => ({
@@ -663,6 +676,14 @@ const docs = process.argv[1];
     drones.forEach(({model},i) => model.position.set(5+i*.25, 1.9, 5));
     const bounds = new T.Box3().setFromPoints(drones.map(d => d.model.position)).expandByScalar(.48);
     const target = bounds.getCenter(new T.Vector3());
+    const oppositeEnds = [[0,1.34,1],[11,1.34,1],[0,1.34,10],[11,1.34,10]];
+    drones.forEach(({model},i) => {model.position.set(...oppositeEnds[i]);model.rotation.y=Math.PI;});
+    view.buildings = ring;
+    update(view, 1250, [0,0,0,0]);
+    assert(camera.position.x>=-.43&&camera.position.x<=11.43&&
+           camera.position.z>=-.43&&camera.position.z<=11.43, camera.position.toArray());
+    assert(!chaseBlocked(camera.position,drones,ring,.15));
+    drones.forEach(({model},i) => model.position.set(5+i*.25, 1.9, 5));
     camera.position.copy(target).add(new T.Vector3(0,1,4));
     clearChase(camera.position,target,bounds,camera,drones,ring,0);
     const offset = camera.position.clone().sub(target);

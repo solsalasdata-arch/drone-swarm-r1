@@ -134,7 +134,7 @@ export function fitStreetModel(footprint,streets){
   return null;
 }
 
-function saltaDistrict(data,{root,mid,n,low,hybrid=false,place,tree,lamp,slab,buildingMaterials:m,buildings}){
+function saltaDistrict(data,{root,mid,n,low,hybrid=false,place,tree,lamp,slab,decorativeWires,buildingMaterials:m,buildings}){
   const metersPerCell=hybrid?9:18, margin=hybrid?1.34:clearance;
   const groups=new Map();
   function batch(material){
@@ -192,12 +192,8 @@ function saltaDistrict(data,{root,mid,n,low,hybrid=false,place,tree,lamp,slab,bu
         if(outsideFlightArea(ends,n,margin+.22)){
           for(const [a,b] of ends)if(!place("concrete-utility-pole",a,b,.052,.52,.052))
             slab(m.iron,a,.26,b,.034,.52,.034);
-          const sag=t=>.43+.08*(2*t/span)**2;
-          for(let k=0;k<8;k++){
-            const a=span*(k/8-.5),b=a+span/8,t=(a+b)/2,dy=sag(b)-sag(a);
-            slab(m.iron,px+t*dx/length,(sag(a)+sag(b))/2,pz+t*dz/length,
-              Math.hypot(b-a,dy)+.004,.0035,.0035,turn,Math.atan2(dy,b-a));
-          }
+          for(const [y,sag] of [[.48,.065],[.51,.082]])
+            decorativeWires.push({from:[ends[0][0],y,ends[0][1]],to:[ends[1][0],y,ends[1][1]],sag});
         }
       }
     }
@@ -221,7 +217,9 @@ function saltaDistrict(data,{root,mid,n,low,hybrid=false,place,tree,lamp,slab,bu
         continue;
       }
     }
-    const type=tags["building:material"]??(floorCount>7?(variation(id,9)>.7?"glass":"concrete"):"plaster");
+    const sourceType=tags["building:material"]??(floorCount>7?(variation(id,9)>.7?"glass":"concrete"):"plaster");
+    const type=hybrid&&floorCount<=7&&
+      (sourceType!=="brick"||variation(id,29)>=.15)?"plaster":sourceType;
     const facade=facadeAt(type,id), wall=batch(facade);
     const pitched=["gabled","hipped","pyramidal","half-hipped"].includes(tags["roof:shape"])||
       (!tags["roof:shape"]&&floorCount<4&&variation(id,24)>(hybrid?.48:.72));
@@ -232,8 +230,9 @@ function saltaDistrict(data,{root,mid,n,low,hybrid=false,place,tree,lamp,slab,bu
       const [ax,az]=ring[i],[bx,bz]=ring[(i+1)%ring.length], dx=bx-ax,dz=bz-az, len=Math.hypot(dx,dz);
       if(len<.001)continue;
       const lo=baseY, base=nearDetail?lo+Math.min(story*.52,.10):eaves;
-      const weather=.63+variation(id,i)*.20;
-      const repeats=metersPerCell/(type==="brick"?2.7:3.5), u=len*repeats, v=(base-lo)*repeats, top=(eaves-lo)*repeats;
+      const weather=(hybrid?.78:.63)+variation(id,i)*.20;
+      const repeats=metersPerCell/(type==="brick"?2.7:hybrid&&type==="plaster"?2.1:3.5);
+      const u=len*repeats, v=(base-lo)*repeats, top=(eaves-lo)*repeats;
       appendTriangle(wall,[ax,lo,az],[bx,base,bz],[bx,lo,bz],[weather,1,weather],[0,0,u,v,u,0]);
       appendTriangle(wall,[ax,lo,az],[ax,base,az],[bx,base,bz],[weather,1,1],[0,0,0,v,u,v]);
       if(nearDetail){
@@ -251,7 +250,7 @@ function saltaDistrict(data,{root,mid,n,low,hybrid=false,place,tree,lamp,slab,bu
         slab(hybrid&&rnd<.94?m.saltaGlass:m.windowLight[rnd<.19?0:rnd<.34?1:rnd>.94?3:2],
           x+nx*.006,wy,z+nz*.006,w,ht,.007,turn);
         if(!trimDetail)continue;
-        slab(m.stucco,x+nx*.009,wy-ht*.53,z+nz*.009,w+.024,.008,.020,turn);
+        slab(hybrid?m.saltaTrim:m.stucco,x+nx*.009,wy-ht*.53,z+nz*.009,w+.024,.008,.020,turn);
         slab(m.iron,x+nx*.012,wy,z+nz*.012,.005,ht,.007,turn);
         if(store)slab(m.tile[i%m.tile.length],x+nx*.030,wy+ht*.58,z+nz*.030,w+.030,.011,.055,turn);
         else if(type==="plaster"&&f===1&&rnd>.71){

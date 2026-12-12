@@ -665,7 +665,8 @@ function fitChase(eye,aim,bounds,camera){
       }
   eye.addScaledVector(chaseBack,retreat);
 }
-function chaseBlocked(eye,active,buildings){
+function chaseBlocked(eye,active,buildings,clearance=0){
+  if(clearance&&buildings.some(({bounds})=>bounds.distanceToPoint(eye)<clearance))return true;
   for(const {model} of active){
     rayDirection.subVectors(model.position,eye);
     chaseRay.far=rayDirection.length();
@@ -716,14 +717,15 @@ function clearChase(eye,aim,bounds,camera,active,buildings,minElevation){
 function canyonChase(eye,aim,bounds,camera,active,buildings,n){
   bounds.getCenter(aim);
   const heading=active[0].model.rotation.y;
-  const radius=Math.max(2.15,bounds.getSize(corner).length()*.5);
-  for(const height of [1.57,1.9,2.4,3.1,4.2]){
-    for(const offset of [0,.72,-.72,1.5,-1.5,2.3,-2.3,Math.PI]){
-      const angle=heading+offset;
+  const axis=Math.round(heading/(Math.PI/2))*Math.PI/2;
+  const bearings=[heading,axis,axis+Math.PI/2,axis-Math.PI/2,axis+Math.PI,heading+.72,heading-.72];
+  for(const [height,radius] of [[1.57,2.15],[1.9,2.15],[2.4,2.15],[3.1,2.15],[4.2,2.15],
+    [5.2,1.25],[6.5,.60],[8,.12],[12,.025]]){
+    for(const angle of bearings){
       eye.set(aim.x+Math.sin(angle)*radius,Math.max(height,aim.y+.04),aim.z+Math.cos(angle)*radius);
       fitChase(eye,aim,bounds,camera);
-      if(height===1.57&&(eye.x<-.43||eye.x>n-.57||eye.z<-.43||eye.z>n-.57))continue;
-      if(!chaseBlocked(eye,active,buildings))return;
+      if(eye.x<-.43||eye.x>n-.57||eye.z<-.43||eye.z>n-.57)continue;
+      if(!chaseBlocked(eye,active,buildings,camera.near*1.5))return;
     }
   }
   clearChase(eye,aim,bounds,camera,active,buildings,0);

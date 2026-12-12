@@ -43,6 +43,8 @@ for(const page of ["index","simulador"]){
       window.helipadText=[];
       document.addEventListener("DOMContentLoaded",()=>{
         if(typeof playing!=="undefined")playing=false;
+        const quality=document.getElementById("flight-quality");
+        if(quality)quality.value="low";
       });
       const paintText=CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText=function(text,...args){
@@ -108,23 +110,73 @@ for(const page of ["index","simulador"]){
       if(!routes.length||JSON.stringify(routes)!==JSON.stringify(goals)||routes.length!==markers.length||
          markers.some((color,i)=>color!=="ff5036"&&color!==routes[i]))
         throw Error("Drone/route/delivery colors differ: "+JSON.stringify({markers,routes,goals}));
-      window.viewerQA={e,select};
-      return {colors:routes.length,step,helipads:window.helipadText.length};
+      function checkChase(action){
+        const draw=window.Vuelo3D.draw, results={};
+        window.Vuelo3D.draw=function(canvas,scene,frame,prev,paths,colors,fraction,now,...rest){
+          if(window.viewerQA.singlePanel&&canvas.id==="cB")return true;
+          const updateMatrix=T.PerspectiveCamera.prototype.updateMatrixWorld;
+          let camera;
+          T.PerspectiveCamera.prototype.updateMatrixWorld=function(...args){
+            if(this.fov===58)camera=this;
+            return updateMatrix.apply(this,args);
+          };
+          try{
+            const ok=draw(canvas,scene,frame,prev,paths,colors,fraction,now,...rest);
+            if(!ok||!camera)throw Error("Missing Salta chase render");
+            const {x,z}=camera.position;
+            if(x<-.43||x>scene.size-.57||z<-.43||z>scene.size-.57)
+              throw Error("Chase behind the frontage: "+camera.position.toArray());
+            const mix=(a,b,u)=>a+(b-a)*u, u=fraction*fraction*(3-2*fraction);
+            const active=frame.p.flatMap(([x,y],i)=>{
+              if(frame.r[i]&&(prev.r[i]||fraction===1))return [];
+              const altitude=mix(prev.r[i]?.28:1.34,frame.r[i]?.28:1.34,u)+
+                (frame.r[i]?0:.046*Math.sin(now/173+i));
+              return [new T.Vector3(mix(prev.p[i][0],x,u),altitude,scene.size-1-mix(prev.p[i][1],y,u))];
+            });
+            for(const p of active)for(const x of [-.47,.47])for(const y of [-.47,.47])for(const z of [-.47,.47]){
+              const clip=p.clone().add(new T.Vector3(x,y,z)).project(camera);
+              if(Math.abs(clip.x)>.87||Math.abs(clip.y)>.87||Math.abs(clip.z)>=1)
+                throw Error("Active drone outside chase: "+JSON.stringify(clip));
+            }
+            results[canvas.id]=active.length;
+            return ok;
+          }finally{T.PerspectiveCamera.prototype.updateMatrixWorld=updateMatrix;}
+        };
+        try{action();}
+        finally{window.Vuelo3D.draw=draw;}
+        if(!results.cA||(!results.cB&&!window.viewerQA.singlePanel))throw Error("No active swarm in chase");
+        return results;
+      }
+      window.viewerQA={e,select,checkChase};
+      const modes={}, preset=e("scene")?"scene":"preset";
+      for(const {value} of e(preset).options){
+        modes[value]=checkChase(()=>select(preset,value));
+        playing=false;
+        if(preset==="scene")checkChase(()=>{t=1;update();});
+        else checkChase(()=>e("stepbtn").click());
+      }
+      return {colors:routes.length,step,helipads:window.helipadText.length,modes};
     })()`);
     console.log(page+": Salta daylight; environment/camera/light preserved both episode steps; "+result.colors+
       " drone/route/delivery colors matched; no helipad labels.");
+    console.log(page+": chase framed both panels inside the frontage at steps 0 and 1: "+JSON.stringify(result.modes));
     if(shots&&page==="index"){
       const clip=await run(`(()=>{
         const {e,select}=viewerQA, draw=window.Vuelo3D.draw;
+        select("scene","colaborativo");
+        playing=false;viewerQA.singlePanel=true;
         window.Vuelo3D.draw=(canvas,...args)=>canvas.id==="cB"||draw(canvas,...args);
         select("flight-quality","high");
         const b=e("cA").nextElementSibling.getBoundingClientRect();
         return {x:b.left,y:b.top+scrollY,width:b.width,height:b.height,scale:1};
       })()`);
-      for(const [camera,step] of [["aerial",25],["chase",1],["fpv",4]]){
-        await run(`(()=>{const {e}=viewerQA;e("ep").value=2;e("flight-camera").value="${camera}";t=${step};update();})()`);
+      for(const [camera,step] of [["aerial",12],["chase",1],["fpv",4]]){
+        await run(`(()=>{
+          const {e,checkChase}=viewerQA;e("ep").value=2;e("flight-camera").value="${camera}";t=${step};
+          if("${camera}"==="chase")checkChase(update);else update();
+        })()`);
         const shot=await call("Page.captureScreenshot",{format:"png",clip,captureBeyondViewport:true});
-        writeFileSync(join(shots,"salta-ecc-"+camera+".png"),Buffer.from(shot.data,"base64"));
+        writeFileSync(join(shots,"salta-ecc-rework-"+camera+".png"),Buffer.from(shot.data,"base64"));
       }
     }
     assert.equal(errors.length,0,JSON.stringify(errors).slice(0,3500));

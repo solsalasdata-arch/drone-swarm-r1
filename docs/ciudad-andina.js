@@ -9,7 +9,9 @@ const ball=new T.IcosahedronGeometry(1,1);
 const pole=new T.CylinderGeometry(.65,1,1,8);
 const surface=(color,emissive=0)=>new T.MeshStandardMaterial({color,emissive,roughness:.83});
 const walls=[0xe8e1d4,0xad9b81,0xd9cab2,0xe6e4dc,0xb8a494].map(c=>surface(c));
-const saltaWalls=[0xf5f1e6,0xe7dfc9,0xe4b77b,0xeed49d,0xe5c6bb].map(c=>surface(c));
+const saltaWalls=[0xfcf9ef,0xf3ead8,0xf2d5a6,0xf9e4b8,0xf4ded7].map(c=>surface(c));
+const saltaTrim=surface(0xeeeae0);
+const plasterModels=new WeakMap();
 const reveal=surface(0x4e4841), saltaGlass=surface(0x53616a);
 const streetMark=surface(0xa4a091);
 const tile=[0xae8c81,0xd4b0a4,0xa38a86,0xdfc1ae,0x968784].map(c=>surface(c));
@@ -19,6 +21,7 @@ const towerConcrete=surface(0xb3b0a7);
 const towerDark=surface(0x273243);
 const beacon=surface(0xff473f,0xff211a);beacon.emissiveIntensity=2.8;
 const cableMetal=surface(0x4a4139);
+const streetCable=new T.MeshBasicMaterial({color:0x272629});
 const cableSheath=surface(0x574337,0x815729);
 const cableSegment=new T.CylinderGeometry(1,1,1,6);
 const aerialObstruction=1.91;
@@ -156,11 +159,63 @@ export function wirePoint({from,to,sag},t){
   return from.map((value,i)=>value+(to[i]-value)*t-(i===1?sag*bow:0));
 }
 
+function wireMesh(wires){
+  const positions=[],indices=[];
+  for(const wire of wires){
+    const curve=new T.Curve();
+    curve.getPoint=(t,target=new T.Vector3())=>target.fromArray(wirePoint(wire,t));
+    const tube=new T.TubeGeometry(curve,wire.overhead?64:12,wire.overhead?.014:.008,6,false);
+    const offset=positions.length/3;
+    for(const value of tube.attributes.position.array)positions.push(value);
+    for(const index of tube.index.array)indices.push(index+offset);
+    tube.dispose();
+  }
+  const geometry=new T.BufferGeometry();
+  geometry.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+  geometry.setIndex(indices);
+  const mesh=new T.Mesh(geometry,streetCable);
+  mesh.userData.saltaGeometry=true;
+  return mesh;
+}
+
 export function andeanCity(root,scene,pad,{overlay=false,models,low=false,district,hybrid=false}={}){
   const n=scene.size, mid=(n-1)/2, batches=new Map(), buildings=[];
   const occupied=new Set(scene.static.map(([x,y])=>x+":"+y)), cables=[];
   const stamp=new T.Object3D();
+  const decorativeWires=[];
   let solids=null;
+  function plasterModel(original,paint){
+    if(!plasterModels.has(original))plasterModels.set(original,new Map());
+    const paints=plasterModels.get(original);
+    if(!paints.has(paint)){
+      const material=new T.MeshStandardMaterial({color:paint.color,map:original.map,roughness:.85});
+      const plasterMap=paint.map;
+      material.onBeforeCompile=shader=>{
+        shader.uniforms.plasterMap={value:plasterMap};
+        shader.vertexShader="varying vec3 plasterPosition; varying vec3 plasterNormal;\n"+shader.vertexShader
+          .replace("#include <uv_vertex>",`#include <uv_vertex>
+            plasterPosition = (instanceMatrix * vec4(position, 1.)).xyz;
+            plasterNormal = abs(normalize(mat3(instanceMatrix) * normal));
+          `);
+        shader.fragmentShader=`varying vec3 plasterPosition; varying vec3 plasterNormal;
+          ${plasterMap?"uniform sampler2D plasterMap;":""}\n`+shader.fragmentShader
+          .replace("#include <map_fragment>",`
+            vec3 lime = vec3(.83);
+            ${plasterMap?`vec3 n = plasterNormal;
+            vec2 projection = n.y > .55 ? plasterPosition.xz : n.x > n.z ? plasterPosition.zy : plasterPosition.xy;
+            lime = texture2D(plasterMap, projection * 4.286).rgb;`:""}
+            ${original.map?`vec4 baked = texture2D(map, vMapUv);
+            float feature = 1. - smoothstep(.035,.15,dot(baked.rgb,vec3(.2126,.7152,.0722)));
+            float vertical = 1. - smoothstep(.65,.95,plasterNormal.y);
+            diffuseColor.rgb = mix(baked.rgb,diffuseColor.rgb * lime,vertical*(1.-.87*feature));
+            diffuseColor.a *= baked.a;`:"diffuseColor.rgb *= lime;"}
+          `);
+      };
+      material.customProgramCacheKey=()=>`salta-model-plaster-${Boolean(plasterMap)}-${Boolean(original.map)}`;
+      paints.set(paint,material);
+    }
+    return paints.get(paint);
+  }
   function batch(geometry,mat,matrix,shadows=false){
     const key=geometry.id+":"+mat.id;
     if(!batches.has(key))batches.set(key,{geometry,mat,matrices:[],shadows:false});
@@ -176,8 +231,10 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
     stamp.scale.set(w/Math.max(size.x,.001),h/Math.max(size.y,.001),d/Math.max(size.z,.001));
     stamp.updateMatrix();
     const transform=stamp.matrix.clone().multiply(new T.Matrix4().makeTranslation(-center.x,-asset.bounds.min.y,-center.z));
+    const paint=hybrid&&["adobe-house","apartment-block","pencil-building"].includes(name)&&
+      saltaWalls[Math.floor(hash(x,z,41)*saltaWalls.length)];
     for(const {geometry,mat,matrix} of asset.parts)
-      batch(geometry,mat,transform.clone().multiply(matrix),lod===1);
+      batch(geometry,paint?plasterModel(mat,paint):mat,transform.clone().multiply(matrix),lod===1);
     if(occludes){
       stamp.position.y+=h/2;stamp.scale.set(w,h,d);stamp.updateMatrix();
       const proxy=new T.Mesh(box);
@@ -233,23 +290,23 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
     const front=(u,v)=>[x+u*Math.cos(turn)+v*Math.sin(turn),z-u*Math.sin(turn)+v*Math.cos(turn)];
     const facade=(mat,u,y,v,width,height,depth)=>{
       const [px,pz]=front(u,solids?Math.min(v,.5-depth/2):v);
-      slab(mat,px,y,pz,width,height,depth,turn);
+      slab(mat,px,y,pz,width,height,depth,turn,0,mat===saltaTrim);
     };
     const fitted=model&&place(floors===2?"adobe-house":"apartment-block",x,z,w,h,d,turn,base,low?2:1,Boolean(solids));
     if(fitted)return;
     slab(paint,x,base+h/2,z,w,h,d-.046,turn,0,true);
-    slab(tile[Math.floor(hash(x,z,13)*tile.length)],x,base+h+.017,z,w,.034,d,turn);
+    slab(tile[Math.floor(hash(x,z,13)*tile.length)],x,base+h+.017,z,w,.034,d,turn,0,true);
     const v=d/2;
-    facade(paint,0,base+h-.028,v,w,.063,.048);
-    facade(paint,0,base+h+.021,v,w,.019,.056);
+    facade(saltaTrim,0,base+h-.028,v,w,.063,.048);
+    facade(saltaTrim,0,base+h+.021,v,w,.019,.056);
     facade(paint,0,base+.043,v-.010,w,.083,.024);
     for(const u of [-.29,0,.29]){
       for(let f=0;f<floors;f++){
         const y=base+(f+.5)/3, door=f===0&&u===0, h=door?.31:.18, x=u*w;
         facade(reveal,x,y,v-.02,.17,h+.023,.012);
         facade(door?doors:saltaGlass,x,y,v-.013,.128,h,.009);
-        for(const edge of [-1,1])facade(paint,x+edge*.089,y,v,.023,h+.036,.043);
-        facade(paint,x,y+h*.5+.016,v,.219,.027,.048);
+        for(const edge of [-1,1])facade(saltaTrim,x+edge*.089,y,v,.023,h+.036,.043);
+        facade(saltaTrim,x,y+h*.5+.016,v,.219,.027,.048);
         for(const offset of [-.034,0,.034])facade(door?trim:iron,x+offset,y,v-.003,.005,h-.012,.009);
         if(door)continue;
         facade(paint,x,y-h*.5-.006,v+.009,.218,.018,.055);
@@ -262,20 +319,14 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
     }
   }
   function streetWiring(){
-    for(const wire of saltaStreetWires(n)){
-      if(wire.overhead){
-        const [x,y,z]=wire.from, [tx,ty,tz]=wire.to;
+    const wires=saltaStreetWires(n);
+    decorativeWires.push(...wires);
+    for(const {from:[x,y,z], to:[tx,ty,tz], overhead} of wires){
+      if(overhead){
         for(const [px,py,pz] of [[x,y,z],[tx,ty,tz]]){
           slab(cableMetal,px,py/2,pz,.021,py,.023);
           slab(iron,px,.72,pz,.062,.11,.044);
         }
-      }
-      const steps=wire.overhead?24:5;
-      for(let i=0;i<steps;i++){
-        const [x,y,z]=wirePoint(wire,i/steps), [tx,ty,tz]=wirePoint(wire,(i+1)/steps);
-        const dx=tx-x,dy=ty-y,dz=tz-z;
-        slab(cableMetal,(x+tx)/2,(y+ty)/2,(z+tz)/2,Math.hypot(dx,dy,dz)+.001,.0032,.0032,
-          -Math.atan2(dz,dx),Math.atan2(dy,Math.hypot(dx,dz)));
       }
     }
   }
@@ -302,9 +353,9 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
         colonial(x,z,1,.82,turn,floors,!tower&&i%5===1);
         if(tower){
           slab(rose,x,1.31,z,.38,2.62,.38,0,0,true);
-          for(const y of [1.06,1.51,1.94,2.38,2.63])slab(stucco,x,y,z,.43,.052,.43);
+          for(const y of [1.06,1.51,1.94,2.38,2.63])slab(stucco,x,y,z,.43,.052,.43,0,0,true);
           for(const y of [1.73,2.16,2.49])slab(doors,x,y,z+.192,.125,.20,.029);
-          add(pole,rose,x,2.79,z,.31,.29,.31);
+          add(pole,rose,x,2.79,z,.31,.29,.31,0,0,true);
           slab(iron,x,3.01,z,.02,.25,.02);slab(iron,x,3.04,z,.13,.021,.02);
         }
         recordBuilding();
@@ -477,7 +528,7 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
   }
   if(district){
     if(hybrid)streetCanyon();
-    district({root,mid,n,low,hybrid,place,tree,lamp,slab,buildingMaterials:{walls,saltaWalls,tile,greyRoof,towerGlass,towerConcrete,road,lawn,yard,stone,stucco,iron,windowLight,saltaGlass,streetMark},buildings});
+    district({root,mid,n,low,hybrid,place,tree,lamp,slab,decorativeWires,buildingMaterials:{walls,saltaWalls,tile,greyRoof,towerGlass,towerConcrete,road,lawn,yard,stone,stucco,saltaTrim,iron,windowLight,saltaGlass,streetMark},buildings});
   }else if(!overlay){
   const pitch=3.55;
   for(let ix=-11;ix<=11;ix++)for(let iz=-13;iz<=9;iz++){
@@ -559,6 +610,7 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
     mesh.castShadow=shadows||geometry===gable||walls.includes(mat)||saltaWalls.includes(mat)||mat===rose;
     root.add(mesh);
   }
+  if(decorativeWires.length)root.add(wireMesh(decorativeWires));
   scene.goals.forEach(([x,y],i)=>pad(root,x,n-1-y,i));
   return {buildings,cables,traffic:[],water:[]};
 }
