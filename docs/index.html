@@ -51,7 +51,7 @@
     <button id="restart">Reiniciar</button>
     <label>Vista <select id="view"><option value="3d">Vuelo 3D</option><option value="flight">Vuelo 2D</option><option value="grid">Grilla clásica</option></select></label>
     <button id="top" type="button" aria-pressed="false" disabled>Vista cenital</button>
-    <label>Entorno 3D <select id="flight-environment" disabled><option value="urban">Ciudad urbana</option><option value="andean">Metrópolis andina</option><option value="google">Salta real (Google 3D Tiles)</option></select></label>
+    <label>Entorno 3D <select id="flight-environment" disabled><option value="urban">Ciudad urbana</option><option value="andean">Metrópolis andina</option><option value="salta">Salta (OpenStreetMap)</option><option value="google">Salta real (Google 3D Tiles)</option></select></label>
     <label>Cámara 3D <select id="flight-camera" disabled><option value="chase">Seguimiento</option><option value="orbit">Órbita</option><option value="aerial">Panorámica aérea</option><option value="top">Cenital</option><option value="fpv">FPV · Dron 1</option></select></label>
     <label>Calidad 3D <select id="flight-quality" disabled><option value="auto">Automática</option><option value="high">Alta</option><option value="medium">Media</option><option value="low">Baja</option></select></label>
   </div>
@@ -68,6 +68,7 @@
   </form>
   <p id="flight-google-status" class="sub" role="status" hidden></p>
   <p id="flight-obstacles" class="sub" hidden>Cables y aves representan obstáculos reales de la simulación: celdas fijas aisladas y obstáculos móviles. El brillo indica proximidad, no una medición del LIDAR. En los paneles neuronales, la política entrenada elige las acciones de los drones.</p>
+  <p id="flight-osm-attribution" class="sub" hidden><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors, ODbL</a> <span id="flight-overture-attribution" hidden>· <a href="https://docs.overturemaps.org/attribution/">Overture Maps Buildings, ODbL</a> · Microsoft Global ML Building Footprints (ODbL vía Overture; original <a href="https://cdla.dev/permissive-2-0/">CDLA-Permissive-2.0</a>) · <a href="https://sites.research.google/open-buildings/">Google Open Buildings</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</span><span id="flight-estimated-attribution" hidden>· Volúmenes estimados sobre manzanas derivadas de calles reales (sin huellas de Overture).</span> · Alturas estimadas cuando faltan datos. Dentro del área de vuelo solo se muestran los obstáculos de la simulación.</p>
   <p id="flight-loading" class="sub" role="status" hidden>Cargando recursos de Vuelo 3D…</p>
 
   <div class="views">

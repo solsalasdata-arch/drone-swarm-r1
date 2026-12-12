@@ -23,6 +23,7 @@ const stucco=surface(0xf4c996), trim=surface(0x784637), iron=surface(0x272d38);
 const fountain=surface(0x538387), rose=surface(0x9e4738);
 const doors=surface(0x402e2b), glass=surface(0x8c6141,0xa55d21);
 const lawn=surface(0x2f463b), stone=surface(0x8c8177), road=surface(0x343e4b);
+const districtGround=surface(0x514b3d), yard=surface(0x65664d);
 const curb=surface(0x68645e), avenue=surface(0x46505b);
 const stripe=surface(0xb79862,0x493517), treeColors=[0x304d3f,0x42614c,0x617155].map(c=>surface(c));
 const bulb=surface(0xffd7a3,0xffbd70);bulb.emissiveIntensity=1.8;
@@ -117,7 +118,7 @@ const gable=(()=>{
   return new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false}).translate(0,0,-.5);
 })();
 
-export function andeanCity(root,scene,pad,{overlay=false,models,low=false}={}){
+export function andeanCity(root,scene,pad,{overlay=false,models,low=false,district}={}){
   const n=scene.size, mid=(n-1)/2, batches=new Map(), buildings=[];
   const occupied=new Set(scene.static.map(([x,y])=>x+":"+y)), cables=[];
   const stamp=new T.Object3D();
@@ -215,7 +216,14 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false}={}){
         const px=x+(ax+dx*t)*width, pz=z+(az+dz*t)*width;
         const light=hash(x+bay*.17,z+floor*.19,i);
         if(!detailed&&light>.70)continue;
+        if(detailed){
+          slab(trim,px+nx*.006,y,pz+nz*.006,roomHeight*.48,roomHeight*.64,.018,turn);
+          slab(stucco,px+nx*.013,y-roomHeight*.31,pz+nz*.013,roomHeight*.53,.014,.032,turn);
+        }
         slab(windowLight[light<.29?0:light<.54?1:2],px+nx*.007,y,pz+nz*.007,roomHeight*.37,roomHeight*.51,.016,turn);
+        if(detailed)slab(iron,px+nx*.015,y,pz+nz*.015,.009,roomHeight*.51,.006,turn);
+        if(detailed&&floor===0&&i%3===1)
+          slab(tile[i%tile.length],px+nx*.024,y+roomHeight*.36,pz+nz*.024,roomHeight*.65,.018,.078,turn);
         if(detailed&&floor===1&&i%3===0){
           slab(stucco,px+nx*.015,y-roomHeight*.37,pz+nz*.015,roomHeight*.67,.018,.047,turn);
           slab(iron,px+nx*.035,y-roomHeight*.22,pz+nz*.035,roomHeight*.66,.035,.008,turn);
@@ -259,7 +267,9 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false}={}){
     }
   }
   if(!overlay){
-  slab(road,mid,-.058,mid,116,.11,116);
+  const groundSize=district?182:116;
+  slab(district?districtGround:road,mid,-.058,mid,groundSize,.11,groundSize);
+  if(!district)
   for(const side of [-1,1]){
     const edge=mid+side*(n/2+.28);
     slab(avenue,edge,.001,mid,.56,.006,n+.56);
@@ -287,16 +297,18 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false}={}){
       const type=hash(x,z,67);
       const asset=type<.48?"apartment-block":type<.78?"pencil-building":"adobe-house";
       const height=asset==="adobe-house"?.44:.74+hash(x,z,68)*.57;
-      if(place(asset,x,z,.84,height,.84,Math.floor(hash(x,z,69)*4)*Math.PI/2,.045,low?2:1,true))
+      if(place(asset,x,z,.84,height,.84,Math.floor(hash(x,z,69)*4)*Math.PI/2,.045,low?2:1,true)){
         add(block,curb,x,.022,z,.97,.044,.97);
-      else courtyard(x,z,.92,.188,true);
+        if(!low&&asset!=="adobe-house"&&hash(x,z,70)>.42)
+          place("ac-unit-on-ground-blocks",x+.18,z+.11,.13,.065,.12,0,.045+height);
+      }else courtyard(x,z,.92,.188,true);
       const bounds=new T.Box3();
       for(const mesh of solids){
         if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
         bounds.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
       }
       buildings.push({meshes:solids,bounds});solids=null;
-    }else if(!overlay){
+    }else if(!overlay&&!district){
       const ns=(x+1)%4===0||x===Math.floor(n/2), ew=y%4===1;
       if(ns){
         slab(avenue,x,.001,z,.53,.005,1.005);
@@ -318,7 +330,9 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false}={}){
       if(x%3===1&&y%3===1)lamp(x-.41,z-.32);
     }
   }
-  if(!overlay){
+  if(district){
+    district({root,mid,n,low,place,tree,lamp,slab,buildingMaterials:{walls,tile,greyRoof,towerGlass,towerConcrete,road,lawn,yard,stone,stucco,iron,windowLight},buildings});
+  }else if(!overlay){
   const pitch=3.55;
   for(let ix=-11;ix<=11;ix++)for(let iz=-13;iz<=9;iz++){
     let x=mid+ix*pitch, z=mid+iz*pitch;
@@ -505,18 +519,21 @@ const skyMaterial=new T.ShaderMaterial({
     }`
 });
 
-export function andeanHorizon(root,mid){
+export function andeanHorizon(root,mid,salta=false){
   const dome=new T.Mesh(skyGeometry,skyMaterial);
   dome.position.set(mid,0,mid);dome.renderOrder=-10;root.add(dome);
   if(terrain){
     const landscape=new T.Mesh(terrain,strataMaterial);
+    if(salta)landscape.scale.set(2.18,1,2.18);
     landscape.position.set(mid,0,mid);root.add(landscape);
     return;
   }
   for(const geometry of ridgeGeometries){
     const ridge=new T.Mesh(geometry,mountainMaterial);
+    if(salta)ridge.scale.set(1.55,1,1.55);
     ridge.position.set(mid,0,mid);root.add(ridge);
   }
   const strata=new T.Mesh(quebradaGeometry,strataMaterial);
+  if(salta)strata.scale.set(1.55,1,1.55);
   strata.position.set(mid,0,mid);root.add(strata);
 }

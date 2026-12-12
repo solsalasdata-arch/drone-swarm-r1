@@ -1,3 +1,27 @@
+### Salta microcentro, vector map
+
+**© OpenStreetMap contributors, ODbL**. See [OpenStreetMap copyright](https://www.openstreetmap.org/copyright).
+The OSM derived databases are [salta-osm.json](salta-osm.json) and
+[salta-blocks.json](salta-blocks.json), under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+It is derived from the [Geofabrik Argentina extract, 2026-12-11](https://download.geofabrik.de/south-america/argentina/argentina-261211.osm.pbf).
+To regenerate it, install `osmium` in an environment for offline exports and run
+`python export_salta_osm.py argentina-261211.osm.pbf --source https://download.geofabrik.de/south-america/argentina/argentina-261211.osm.pbf`
+from the repository root. Provider attribution for the separate photogrammetry mode is unchanged.
+
+[salta-overture.json](salta-overture.json) is an adapted subset of
+[Overture Maps Buildings](https://docs.overturemaps.org/attribution/#buildings),
+release **2026-11-18.0**, distributed here under ODbL 1.0. Provenance in this
+subset: **© OpenStreetMap contributors** (ODbL), [Microsoft Global ML Building
+Footprints](https://github.com/microsoft/GlobalMLBuildingFootprints) (ODbL in Overture;
+the original Microsoft release uses [CDLA-Permissive-2.0](https://cdla.dev/permissive-2-0/)),
+and [Google Open Buildings](https://sites.research.google/open-buildings/)
+([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) at source).
+Footprints were filtered, projected to local coordinates, simplified and rounded.
+The fallback building volumes are estimates derived from street blocks, not
+individual surveyed footprints. To reproduce both files, install `osmium`,
+`duckdb` (with `httpfs`) and `shapely`, regenerate `salta-osm.json` as above,
+then run `python export_salta_overture.py` (or `--blocks-only` without network).
+
 # CC0 assets
 
 The 1K textures and HDR environment below are from Poly Haven, released under
