@@ -1,10 +1,21 @@
 .flight3d { touch-action:none; cursor:grab; }
 canvas[hidden] { display:none; }
 #flight-lighting-control[hidden] { display:none; }
-:is(#view,#flight-environment,#flight-camera,#flight-quality,#flight-lighting,#top):focus-visible {
+:is(.controls,.panel,.flight-google-config) :is(button,select,input):focus-visible {
   outline:2px solid currentColor; outline-offset:3px;
 }
-:is(#flight-environment,#flight-camera,#flight-quality,#flight-lighting,#top) { min-height:34px; }
+:is(.controls,.panel) :is(button,select) { min-height:40px; }
+.flight-key { color:#257de0; border:2px solid currentColor; border-radius:50%; position:relative; }
+.flight-key::after { content:""; position:absolute; top:4px; left:2px; right:2px; border-top:2px solid currentColor; }
+main > h1 { text-wrap:balance; }
+.viewer-nav { display:flex; flex-wrap:wrap; align-items:center; gap:4px 18px; margin-bottom:12px; font-size:13px; }
+.viewer-nav [aria-current] { font-weight:650; }
+.viewer-nav a { color:var(--ink); padding-block:10px; text-underline-offset:3px; }
+.viewer-nav a:focus-visible { outline:2px solid currentColor; outline-offset:3px; }
+.views > .view { min-width:0; }
+@media (max-width:690px) {
+  main .views { grid-template-columns:minmax(0,1fr); }
+}
 @media (prefers-reduced-motion: no-preference) {
   #top { transition:opacity 120ms ease-out; }
   #top:active:not(:disabled) { opacity:.74; }
@@ -16,7 +27,7 @@ canvas[hidden] { display:none; }
 .google-attribution img { height:18px; width:auto; flex:none; }
 .telemetry { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); gap:6px; margin-top:8px; }
 .telemetry:empty { display:none; }
-.telemetry article { border:1px solid var(--grid); border-inline-start:3px solid var(--drone); border-radius:6px; padding:5px 8px; font-size:12px; background:var(--panel); }
+.telemetry article { border:1px solid var(--grid); border-inline-start:3px solid var(--drone); border-radius:6px; padding:5px 8px; font-size:12px; font-variant-numeric:tabular-nums; background:var(--panel); }
 .telemetry header { display:flex; justify-content:space-between; align-items:baseline; gap:4px; }
 .telemetry small { color:var(--ink2); }
 .telemetry progress { display:block; width:100%; height:8px; accent-color:var(--drone); }

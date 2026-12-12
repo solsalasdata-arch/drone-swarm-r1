@@ -104,7 +104,7 @@
     <button id="flight-google-clear" type="button">Borrar credencial</button>
   </form>
   <p id="flight-google-status" class="sub" role="status" hidden></p>
-  <p id="flight-obstacles" class="sub" hidden>Cables y aves representan obstáculos reales de la simulación: celdas fijas aisladas y obstáculos móviles. El brillo indica proximidad, no una medición del LIDAR. En los paneles neuronales, la política entrenada elige las acciones de los drones.</p>
+  <p id="flight-obstacles" class="sub" hidden><strong>Cables:</strong> obstáculos fijos aislados. <strong>Aves:</strong> obstáculos móviles. El brillo indica proximidad, no una lectura LIDAR. El cableado junto a las fachadas es decorativo.</p>
   <p id="flight-osm-attribution" class="sub" hidden><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors, ODbL</a> <span id="flight-overture-attribution" hidden>· <a href="https://docs.overturemaps.org/attribution/">Overture Maps Buildings, ODbL</a> · Microsoft Global ML Building Footprints (ODbL vía Overture; original <a href="https://cdla.dev/permissive-2-0/">CDLA-Permissive-2.0</a>) · <a href="https://sites.research.google/open-buildings/">Google Open Buildings</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)</span><span id="flight-estimated-attribution" hidden>· Volúmenes estimados sobre manzanas derivadas de calles reales (sin huellas de Overture).</span> · Alturas estimadas cuando faltan datos. Dentro del área de vuelo solo se muestran los obstáculos de la simulación.</p>
   <p id="flight-loading" class="sub" role="status" hidden>Cargando recursos de Vuelo 3D…</p>
   <div class="views">
@@ -114,8 +114,7 @@
   <div class="legend">
     <span><i class="sw" style="background:var(--static)"></i>Obstáculo fijo</span>
     <span><i class="sw" style="background:var(--dyn);transform:rotate(45deg) scale(.8)"></i>Obstáculo móvil</span>
-    <span><i class="sw" style="border:3px solid #257de0"></i>Meta (mismo color que su dron)</span>
-    <span><i class="sw" style="background:#257de0;border-radius:50%"></i>Dron</span>
+    <span><i class="sw flight-key" aria-hidden="true"></i>Dron, ruta y entrega comparten color</span>
     <span><i class="sw" style="border:1px solid #257de0;border-radius:50%"></i>Posición que cree tener (sensores)</span>
     <span><i class="sw" style="background:#ec4647;border-radius:50%"></i>Choque en este paso</span>
   </div>

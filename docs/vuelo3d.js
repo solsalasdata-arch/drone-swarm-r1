@@ -37,6 +37,7 @@ function loadAndean(){
   });
 }
 function loadEnvironment(name,canvas){
+  if(name==="urban")return loadStreetModels();
   if(!localCity(name))return Promise.resolve();
   const base=loadAndean(), renderer=views.get(canvas)?.renderer;
   if(renderer)modelRequestAndean ??= Promise.all([base,import("./andean-models.js").then(async module=>{
@@ -513,9 +514,6 @@ function setup(target, canvas){
     }
     if(!target.hidden)render(v);
   },()=>{});
-  loadStreetModels().then(()=>{
-    if(!target.hidden&&v.lastFrame&&v.environment==="urban")draw(canvas,...v.lastFrame);
-  });
   controls.enableDamping=true;controls.dampingFactor=.13;
   controls.addEventListener("change",()=>{
     if(v.updating||target.hidden||v.orbitFrame)return;
@@ -548,7 +546,11 @@ function setLighting(v,dark){
       world.environmentIntensity=.53;
       ambient.color.setHex(0xe9f0ff);ambient.groundColor.setHex(0xbeb7a9);ambient.intensity=1.45;
       sun.color.setHex(0xfff1df);sun.intensity=2.52;
-      sun.position.set(mid-v.size*.62,v.size*.68,mid+v.size*.39);
+      if(v.environment==="andean"){
+        world.fog.density=.014;
+        ambient.intensity=1.62;
+        sun.position.set(mid-v.size*.47,v.size*.91,mid+v.size*.34);
+      }else sun.position.set(mid-v.size*.62,v.size*.68,mid+v.size*.39);
     }else sun.position.set(-v.size*.65,v.size*.88,v.size*.10);
     v.renderer.shadowMap.needsUpdate=true;
   }
@@ -818,7 +820,7 @@ function updateCamera(v,now,landed){
     v.bokeh.enabled=mode!=="top"&&mode!=="aerial"&&!(street&&v.daylight);
     v.bokeh.uniforms.focus.value=mode==="fpv"?4:camera.position.distanceTo(center);
   }
-  if(v.film)v.film.uniforms.time.value=Math.floor(now/45)%100;
+  if(v.film)v.film.uniforms.time.value=reducedMotion.matches?0:Math.floor(now/45)%100;
 }
 function rebuildAirborne(v,frame,colors,dark,models){
   for(const d of v.drones||[]){
@@ -923,7 +925,10 @@ function draw(canvas,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
   let v=views.get(canvas);
   if(v===false)return false;
   if(!v){
-    const target=document.createElement("canvas");target.className="flight3d";target.setAttribute("aria-label","Vista 3D del enjambre");
+    const target=document.createElement("canvas");target.className="flight3d";
+    target.setAttribute("role","img");
+    target.setAttribute("aria-label","Vista 3D del enjambre");
+    target.setAttribute("aria-describedby","t"+canvas.id.slice(1)+" flight-obstacles");
     try{v=setup(target,canvas);}
     catch{return fail(canvas);}
     target.hidden=true;
@@ -971,6 +976,8 @@ function updateScene(v,scene,frame,colors,environment){
 }
 function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,length){
   configure(v);
+  v.controls.enableDamping=!reducedMotion.matches;
+  const motionTime=reducedMotion.matches?0:now;
   const environment=environmentSetting();
   updateScene(v,scene,frame,colors,environment);
   const hybrid=environment==="hybrid";
@@ -985,10 +992,10 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     const [x,z]=xz(prev.p[i],frame.p[i]), path=paths[i], arrived=frame.r[i];
     const a=faceHeading(path,length-2),b=faceHeading(path,length-1), delta=Math.atan2(Math.sin(b-a),Math.cos(b-a));
     const altitude=hybrid?saltaFlightAltitude:flightAltitude;
-    const h=mix(prev.r[i] ? .28 : altitude,arrived ? .28 : altitude,u)+(arrived?0:.046*Math.sin(now/173+i));
+    const h=mix(prev.r[i] ? .28 : altitude,arrived ? .28 : altitude,u)+(arrived||reducedMotion.matches?0:.046*Math.sin(now/173+i));
     d.model.position.set(x,h,z);
     d.model.rotation.set(0,a+delta*u,Math.sin(u*Math.PI)*delta*.12,"YXZ");
-    d.rotors.forEach((r,j)=>r.rotation.y=arrived?j:now*(j%2 ? .048 : -.048));
+    d.rotors.forEach((r,j)=>r.rotation.y=arrived?j:motionTime*(j%2 ? .048 : -.048));
     d.discs.forEach(disc=>disc.visible=!arrived);
     d.downlight.visible=!arrived&&v.level!=="low"&&!(street&&v.daylight);
     d.marker.position.set(x,h-.14,z); d.marker.material.color.set(frame.hit?.[i]?0xff5036:d.color);
@@ -1008,7 +1015,7 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
       const positions=d.estimateLink.geometry.attributes.position;
       positions.setXYZ(0,ex,.033,ez);positions.setXYZ(1,x,h-.14,z);positions.needsUpdate=true;
     }
-    d.shadow.position.set(x+.15,hybrid?.039:.017,z+.11); d.shadow.visible=!arrived;
+    d.shadow.position.set(x+.15,street?.055:.017,z+.11); d.shadow.visible=!arrived;
     d.lidar.visible=!arrived&&radius!==null;d.lidar.position.set(x,.055,z);d.lidar.scale.setScalar((radius??0)+.5);
     if(d.lastPath!==path||d.lastLength!==length){
       const points=path.slice(0,length).map((p,k)=>new T.Vector3(p[0],.075+k*1e-5,n-1-p[1]));
@@ -1018,7 +1025,7 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     const positions=d.trail.geometry.attributes.position;positions.setXYZ(length-1,x,.075+length*1e-5,z);positions.needsUpdate=true;
   });
   for(const {car,x,from,to,phase} of v.traffic){
-    const progress=(now*.00012+phase)%2;
+    const progress=(motionTime*.00012+phase)%2;
     car.position.set(x,0,mix(from,to,1-Math.abs(progress-1)));
     car.rotation.y=progress<1?0:Math.PI;
   }
@@ -1027,11 +1034,11 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
   for(const ring of v.cables??[])ring.visible=nearObstacle(ring.position,v.drones,landed);
   v.birds.forEach(({model,wings,ring,mixer},i)=>{
     const p=frame.d[i],a=prev.d[i]||p,[x,z]=xz(a,p);
-    model.position.set(x,(hybrid?1.26:1.7)+.14*Math.sin(now/210+i),z);
+    model.position.set(x,(hybrid?1.26:1.7)+.14*Math.sin(motionTime/210+i),z);
     if(ring)ring.visible=nearObstacle(model.position,v.drones,landed);
     if(a[0]!==p[0]||a[1]!==p[1])model.rotation.y=Math.atan2(a[0]-p[0],p[1]-a[1]);
-    wings.forEach((w,j)=>w.rotation.z=Math.sin(now/92+i)*.7*(j?1:-1));
-    mixer?.setTime(now/1000+i*.17);
+    wings.forEach((w,j)=>w.rotation.z=Math.sin(motionTime/92+i)*.7*(j?1:-1));
+    mixer?.setTime(motionTime/1000+i*.17);
   });
   v.target.classList.toggle("flight3d-contact",Boolean(contact));
 }
@@ -1044,5 +1051,5 @@ function show2D(canvas) {
 }
 window.Vuelo3D={draw,show2D,loadEnvironment,loadGoogle,useGoogle,available:canvas=>Boolean(views.get(canvas)),
   saltaEstimated:()=>salta?.estimated,
-  loading:()=>Promise.allSettled([assetsReady,loadStreetModels()]),
+  loading:()=>Promise.allSettled([assetsReady]),
   supportsPostprocessing:canvas=>Boolean(views.get(canvas)?.halfFloat)};

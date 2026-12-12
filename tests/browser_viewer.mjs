@@ -74,6 +74,13 @@ for(const page of ["index","simulador"]){
       playing=false;
       if(e("flight-environment").value!=="andean"||e("flight-lighting").value!=="day"||!shown("flight-lighting-control"))
         throw Error("Metrópolis daylight is not the default");
+      if(performance.getEntriesByType("resource").some(({name})=>name.endsWith("/salta-osm.js")||name.includes("/car-kit/")))
+        throw Error("Non-default environments loaded assets on startup");
+      for(const side of ["A","B"]){
+        const canvas=e("c"+side).nextElementSibling;
+        if(canvas.getAttribute("role")!=="img"||canvas.getAttribute("aria-describedby")!=="t"+side+" flight-obstacles")
+          throw Error("A 3D view has no accessible description");
+      }
       const snapshots=()=>["sA","sB"].map(id=>e(id).textContent).join("|");
       const step=snapshots();
       select("flight-quality","low");
@@ -185,12 +192,18 @@ for(const page of ["index","simulador"]){
     console.log(page+": Metrópolis delivery rings clear the street surface.");
     if(shots&&page==="index"){
       await run(`(()=>{
-        const {e,select}=viewerQA, draw=window.Vuelo3D.draw;
+        const {e,select}=viewerQA;
         select("scene","colaborativo");
-        playing=false;viewerQA.singlePanel=true;
-        window.Vuelo3D.draw=(canvas,...args)=>canvas.id==="cB"||draw(canvas,...args);
-        e("cA").width=e("cA").height=Number(e("cA").dataset.captureSize);
+        playing=false;e("play").textContent="Reproducir";
+        for(const id of ["cA","cB"])e(id).width=e(id).height=Number(e(id).dataset.captureSize);
         select("flight-quality","high");
+      })()`);
+      const landing=await call("Page.captureScreenshot",{format:"png"});
+      writeFileSync(join(shots,"overnight-landing.png"),Buffer.from(landing.data,"base64"));
+      await run(`(()=>{
+        const draw=window.Vuelo3D.draw;
+        viewerQA.singlePanel=true;
+        window.Vuelo3D.draw=(canvas,...args)=>canvas.id==="cB"||draw(canvas,...args);
       })()`);
       for(const [environment,camera,step] of [["andean","aerial",12],["andean","chase",1],["andean","fpv",4],["hybrid","chase",1]]){
         const clip=await run(`(async()=>{
@@ -205,7 +218,7 @@ for(const page of ["index","simulador"]){
           return {x:b.left+scrollX,y:b.top+scrollY,width:b.width,height:b.height,scale:1};
         })()`);
         const shot=await call("Page.captureScreenshot",{format:"png",clip,captureBeyondViewport:true});
-        writeFileSync(join(shots,"pr18-"+environment+"-"+camera+".png"),Buffer.from(shot.data,"base64"));
+        writeFileSync(join(shots,"overnight-"+environment+"-"+camera+".png"),Buffer.from(shot.data,"base64"));
       }
     }
     assert.equal(errors.length,0,JSON.stringify(errors).slice(0,3500));

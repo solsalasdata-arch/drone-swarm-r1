@@ -322,25 +322,62 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
   function metroTower(x,z,floors,frontage=false){
     const story=.19, base=.034, height=floors*story;
     const glazed=hash(x,z,82)>.56;
+    const stepped=!frontage&&floors>=12&&hash(x,z,104)>.42;
+    const crown=stepped?floors-3:floors, podium=crown*story;
     const facade=glazed?towerGlass[Math.floor(hash(x,z,38)*towerGlass.length)]:
       saltaWalls[Math.floor(hash(x,z,41)*saltaWalls.length)];
-    slab(facade,x,base+height/2,z,.976,height,.976,0,0,true);
-    slab(glazed?towerConcrete:saltaTrim,x,base+height+.018,z,1,.036,1,0,0,true);
+    slab(facade,x,base+podium/2,z,.952,podium,.952,0,0,true);
+    slab(glazed?towerConcrete:saltaTrim,x,base+podium+.018,z,1,.036,1,0,0,true);
+    if(stepped){
+      slab(facade,x,base+(podium+height)/2,z,.73,height-podium,.73,0,0,true);
+      slab(saltaTrim,x,base+height+.018,z,.76,.036,.76,0,0,true);
+    }
+    const roof=base+height+.036;
+    slab(towerConcrete,x-.17,roof+.049,z+.13,.23,.098,.19,0,0,true);
+    if(hash(x,z,107)>.56)add(pole,towerDark,x+.21,roof+.077,z-.15,.093,.154,.093,0,0,true);
     for(const turn of [0,Math.PI/2,Math.PI,Math.PI*1.5]){
       const dx=Math.round(Math.sin(turn)), dz=Math.round(Math.cos(turn));
-      const panel=(mat,u,y,w,h)=>slab(mat,x+u*dz+.493*dx,y,z-u*dx+.493*dz,w,h,.014,turn);
+      const panel=(mat,u,y,w,h,edge=.483,d=.014)=>
+        slab(mat,x+u*dz+edge*dx,y,z-u*dx+edge*dz,w,h,d,turn);
       for(let floor=0;floor<floors;floor++){
+        const narrow=floor>=crown, edge=narrow?.372:.483, span=narrow?.73:1;
         const y=base+(floor+.5)*story;
-        panel(saltaTrim,0,y+story*.41,.989,.026);
+        if(glazed||floor%3===0)panel(saltaTrim,0,y+story*.41,.989*span,.022,edge);
         for(const u of [-.31,0,.31]){
-          const door=floor===0&&u===0;
-          const material=door?doors:hash(x+u,z+floor,92)>.97?windowLight[1]:saltaGlass;
-          panel(material,u,y,door?.19:glazed?.274:.184,door?.178:glazed?.135:.117);
+          const streetLevel=floor===0, door=streetLevel&&u===0;
+          const light=hash(x+u+dx,z+floor+dz,92);
+          const material=door?doors:light>.965?windowLight[1]:light>.54?towerGlass[1]:light>.21?towerGlass[0]:towerDark;
+          panel(material,u*span,y,(door?.19:streetLevel?.25:glazed?.274:.184)*span,
+            door?.178:streetLevel?.14:glazed?.135:.117,edge);
+        }
+        if(!low&&!glazed&&floor>0&&floor%3===1&&hash(x+dx,z+dz,105)>.48){
+          panel(saltaTrim,0,y-.062,.49*span,.018,edge+.003,.017);
+          panel(iron,0,y-.035,.48*span,.028,edge+.009,.007);
         }
       }
+      if(hash(x+dx,z+dz,108)>.32)
+        panel(glazed?towerDark:tile[1],0,base+story-.020,.80,.023,.491,.018);
       if(glazed||!frontage)for(const u of [-.47,-.154,.154,.47])
-        panel(towerConcrete,u,base+height/2,.020,height);
+        panel(towerConcrete,u,base+podium/2,.020,podium);
     }
+  }
+  function metroStreet(x,y,z){
+    const ns=x%3===1, ew=y%3===1;
+    if(!ns&&!ew)slab(stone,x,.035,z,.98,.008,.98);
+    for(const [dx,dz] of [[-1,0],[1,0],[0,-1],[0,1]]){
+      const a=x+dx,b=y-dz;
+      const blocked=a<0||a>=n||b<0||b>=n||occupied.has(a+":"+b);
+      if(blocked){
+        slab(stone,x+dx*.415,.044,z+dz*.415,dx?.17:1,.020,dz?.17:1);
+        slab(curb,x+dx*.328,.044,z+dz*.328,dx?.021:1,.020,dz?.021:1);
+      }else if(ns&&ew){
+        for(let k=-2;k<=2;k++)
+          slab(streetMark,x+dx*.35+dz*k*.096,.037,z+dz*.35+dx*k*.096,
+            dx?.046:.052,.001,dz?.046:.052);
+      }
+    }
+    if(ns&&!ew)slab(streetMark,x,.037,z,.017,.001,.36);
+    if(ew&&!ns)slab(streetMark,x,.037,z,.36,.001,.017);
   }
   function streetWiring(){
     const wires=saltaStreetWires(n,hybrid);
@@ -507,7 +544,8 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
           place("ac-unit-on-ground-blocks",x+.18,z+.11,.13,.065,.12,0,.045+height);
       }else courtyard(x,z,.92,.188,true);
       recordBuilding();
-    }else if(street){
+    }else if(metro)metroStreet(x,y,z);
+    else if(hybrid){
       if(x%3!==1&&y%3!==1)slab(avenue,x,.033,z,.97,.003,.97);
       if(x%3===1&&y%3!==1)slab(streetMark,x,.035,z,.013,.001,.34);
       if(y%3===1&&x%3!==1)slab(streetMark,x,.035,z,.34,.001,.013);

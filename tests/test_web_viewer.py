@@ -111,16 +111,20 @@ const assert = require('node:assert/strict');
 const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
 const drawCode = source.slice(source.indexOf('function sameCells('), source.indexOf('function show2D('));
 let landed;
-const drawFrame = new Function('configure','streetModels','updateCamera','environmentSetting','localCity','mappedCity',
-  drawCode + '\\nreturn drawFrame;')(() => {}, undefined, (_view,_now,flags) => { landed = flags; }, () => 'urban', () => false, () => false);
+const reducedMotion = {matches:false};
+const drawFrame = new Function('configure','streetModels','updateCamera','environmentSetting','localCity','mappedCity','reducedMotion',
+  drawCode + '\\nreturn drawFrame;')(() => {}, undefined, (_view,_now,flags) => { landed = flags; }, () => 'urban', () => false, () => false,reducedMotion);
 const blocks = [], goals = [];
 const scene = {static: blocks, goals};
-const view = {blocks, goals, environment: 'urban', drones: [], birds: [], traffic: [], target: {classList: {toggle() {}}}};
+const view = {blocks, goals, environment: 'urban', controls:{}, drones: [], birds: [], traffic: [], target: {classList: {toggle() {}}}};
 const prev = {r: [0,0,1]}, frame = {r: [0,1,1]};
 drawFrame(view,scene,frame,prev,null,null,.5);
 assert.deepEqual(landed.map(Boolean), [false,false,true]);
+assert.equal(view.controls.enableDamping,true);
+reducedMotion.matches=true;
 drawFrame(view,scene,frame,prev,null,null,1);
 assert.deepEqual(landed.map(Boolean), [false,true,true]);
+assert.equal(view.controls.enableDamping,false);
 """
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo3d.js")], check=True)
 
@@ -512,11 +516,20 @@ const docs = process.argv[1];
     assert(bounds.min.x >= x-.5 && bounds.max.x <= x+.5);
     assert(bounds.min.z >= z-.5 && bounds.max.z <= z+.5);
     assert.equal(bounds.max.x-bounds.min.x,1);
-    assert(bounds.max.y>=8*.19&&bounds.max.y<=25*.19+.071);
+    assert(bounds.max.y>=8*.19&&bounds.max.y<=25*.19+.25);
   });
   assert(root.children.every(mesh => mesh.isInstancedMesh||mesh.userData.saltaGeometry));
   assert(buildings.slice(2).every(({bounds})=>bounds.max.y>=8*.19));
   assert(root.children.some(mesh => mesh.count > 100));
+  const crossing = [];
+  const matrix = new T.Matrix4(), position = new T.Vector3(), scale = new T.Vector3(), rotation = new T.Quaternion();
+  for (const mesh of root.children.filter(o => o.isInstancedMesh)) for (let i=0;i<mesh.count;i++){
+    mesh.getMatrixAt(i,matrix);
+    matrix.decompose(position,rotation,scale);
+    if(Math.abs(position.x-1.35)<.001&&Math.abs(scale.x-.046)<.001&&position.y<.05)
+      crossing.push(position.z);
+  }
+  assert.equal(crossing.filter(z=>Math.abs(z-2)<.30).length,5);
   const ray = new T.Raycaster(new T.Vector3(2,6,6),new T.Vector3(0,-1,0));
   assert(ray.intersectObjects(buildings[0].meshes).length > 0);
   ray.ray.origin.z -= .51;
