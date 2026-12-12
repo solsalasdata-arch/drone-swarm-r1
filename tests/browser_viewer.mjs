@@ -158,6 +158,19 @@ for(const page of ["index","simulador"]){
       playing=false;
       select("flight-environment","andean");
       await wait(()=>e("flight-loading").hidden);
+      const metroRings=[], streetMeshes=[];
+      scene.traverse(node=>{
+        if(node.geometry?.type==="TorusGeometry"&&node.scale.x===.26&&node.position.y<.10)
+          metroRings.push(node);
+        if(node.isInstancedMesh)streetMeshes.push(node);
+      });
+      if(metroRings.length!==goals.length)throw Error("Metrópolis delivery rings are missing");
+      const down=new T.Vector3(0,-1,0);
+      for(const ring of metroRings)for(const [dx,dz] of [[.26,0],[-.26,0],[0,.26],[0,-.26]]){
+        const point=ring.getWorldPosition(new T.Vector3()).add(new T.Vector3(dx,0,dz));
+        const ray=new T.Raycaster(point.clone().add(new T.Vector3(0,.10,0)),down,0,.10);
+        if(ray.intersectObjects(streetMeshes,false).length)throw Error("A Metrópolis delivery ring is below the street");
+      }
       for(const {value} of e(preset).options){
         modes[value]=checkChase(()=>select(preset,value));
         playing=false;
@@ -169,6 +182,7 @@ for(const page of ["index","simulador"]){
     console.log(page+": Metrópolis daylight by default; environment/camera/light preserved both episode steps; "+result.colors+
       " drone/route/delivery colors matched; no helipad labels.");
     console.log(page+": hybrid chase checked; Metrópolis framed both panels at steps 0 and 1: "+JSON.stringify(result.modes));
+    console.log(page+": Metrópolis delivery rings clear the street surface.");
     if(shots&&page==="index"){
       await run(`(()=>{
         const {e,select}=viewerQA, draw=window.Vuelo3D.draw;

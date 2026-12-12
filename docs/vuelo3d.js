@@ -878,7 +878,7 @@ function rebuild(v,scene,frame,colors,environment){
     }
   }
   const mapped=mappedCity(environment);
-  const pad=mapped?()=>{}:(parent,x,z,i)=>deliveryPoint(parent,x,z,colors[i%colors.length]);
+  const pad=mapped?()=>{}:(parent,x,z,i)=>deliveryPoint(parent,x,z,colors[i%colors.length],environment==="andean");
   const {traffic,water,buildings,cables=[]}=dark
     ? andean.andeanCity(v.city,scene,pad,
       {overlay,models,low:v.level==="low",district:mapped?salta:null,hybrid:environment==="hybrid"})
