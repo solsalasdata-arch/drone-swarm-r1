@@ -18,7 +18,8 @@ const noise = (x,z,s=0) => ((x*137+z*67+x*z*17+s*127+s*s*17)%293)/293;
 const flightAltitude=1.91;
 let andean, andeanRequest, modelAPI, andeanModels, modelRequestAndean, google, googleSource;
 let salta, saltaRequest;
-const localCity=name=>name==="andean"||name==="salta";
+const mappedCity=name=>name==="salta"||name==="hybrid";
+const localCity=name=>name==="andean"||mappedCity(name);
 async function loadGoogle(key,provider){
   await loadAndean();
   google??=await import("./google-tiles.js");
@@ -49,7 +50,7 @@ function loadEnvironment(name,canvas){
 function environmentSetting(){
   const name=document.getElementById("flight-environment")?.value;
   if(name==="google"&&googleSource)return "google";
-  if(name==="salta"&&salta)return "salta";
+  if(mappedCity(name)&&salta)return name;
   return andean&&name==="andean"?"andean":"urban";
 }
 const cameraLooks={
@@ -151,13 +152,6 @@ function loadStreetModels(){
     }));
   }).catch(()=>{});
 }
-const hTexture=texture(64,64,(g,w,h)=>{
-  g.fillStyle="#35313d";g.fillRect(0,0,w,h);
-  g.strokeStyle="#d6cda6";g.lineWidth=2;g.strokeRect(3,3,58,58);
-  g.font="bold 38px sans-serif";g.textAlign="center";g.textBaseline="middle";
-  g.fillStyle="#fff0cb";g.fillText("H",32,34);
-});
-const helipad=material(0xffffff,{map:hTexture,emissiveMap:hTexture,emissive:0xffffff,emissiveIntensity:.38});
 const shadowTexture=texture(64,64,(g)=>{
   const fade=g.createRadialGradient(32,32,0,32,32,32);
   fade.addColorStop(0,"#10091db3");fade.addColorStop(1,"#10091d00");
@@ -370,14 +364,16 @@ function cityBlock(root, scene, colors, useLampModels) {
       start=end+1;
     }
   }
-  scene.goals.forEach((pos,i)=>landingPad(ground,...index(...pos),colors[i%colors.length]));
+  scene.goals.forEach((pos,i)=>deliveryPoint(ground,...index(...pos),colors[i%colors.length]));
   return {traffic,water,buildings};
 }
-function landingPad(parent,x,z,color){
-  box(parent,paint.base,x,.07,z,.74,.14,.74,true);
-  box(parent,helipad,x,.148,z,.68,.015,.68);
-  const beacon=material(color,{emissive:color,emissiveIntensity:1.5});
-  for(const dx of [-.31,.31])for(const dz of [-.31,.31])mesh(parent,sphere,beacon,x+dx,.174,z+dz,.034,.024,.034);
+const goalRings=new Map();
+function deliveryPoint(parent,x,z,color){
+  box(parent,paint.iron,x,.039,z,.13,.078,.10,true);
+  box(parent,paint.silver,x,.081,z,.136,.012,.105);
+  if(!goalRings.has(color))goalRings.set(color,new T.MeshBasicMaterial({color,transparent:true,opacity:.58,depthWrite:false}));
+  const ring=mesh(parent,rim,goalRings.get(color),x,.026,z,.26,.26,.26);
+  ring.rotation.x=-Math.PI/2;
 }
 const graphite=material(0x17202a,{metalness:.45,roughness:.36});
 function drone(parent,color,dark,asset) {
@@ -529,18 +525,18 @@ function setup(target, canvas){
 }
 function setLighting(v,dark){
   const {world,ambient,sun}=v;
-  const salta=v.environment==="salta";
+  const salta=mappedCity(v.environment), hybrid=v.environment==="hybrid";
   world.background=dark?null:v.hdr||skyTexture;
   world.backgroundRotation.y=2.15;world.backgroundBlurriness=.035;
   world.environment=v.hdr||null;
   world.environmentIntensity=localCity(v.environment)?.48:dark?.31:.56;world.environmentRotation.y=2.15;
   world.fog.color.setHex(dark?0x334760:0x50414e);
   world.fog.density=salta?.016:dark?.027:.040;
-  ambient.color.setHex(dark?0xb5ceff:0xffddc9);
+  ambient.color.setHex(hybrid?0xd1e0ee:dark?0xb5ceff:0xffddc9);
   ambient.groundColor.setHex(dark?0x465475:0x867d93);
   ambient.intensity=salta?1.12:localCity(v.environment)?.88:dark?1.27:1.15;
-  sun.color.setHex(dark?0xffd5ad:0xffc48f);
-  sun.intensity=salta?1.52:localCity(v.environment)?1.22:dark?.94:2;
+  sun.color.setHex(hybrid?0xffdec0:dark?0xffd5ad:0xffc48f);
+  sun.intensity=hybrid?1.84:salta?1.52:localCity(v.environment)?1.22:dark?.94:2;
 }
 function configure(v){
   const current=qualitySetting();
@@ -711,7 +707,7 @@ function updateCamera(v,now,landed){
     const look=cameraLooks[mode];
     controls.enablePan=!local;
     controls.maxDistance=controls.enablePan?75:andean.andeanOrbitRadius;
-    camera.fov=look.fov;camera.near=look.near;camera.far=v.environment==="urban"?120:v.environment==="salta"?240:180;camera.updateProjectionMatrix();
+    camera.fov=look.fov;camera.near=look.near;camera.far=v.environment==="urban"?120:mappedCity(v.environment)?240:180;camera.updateProjectionMatrix();
     v.renderer.toneMapping=v.google?T.NoToneMapping:look.toneMapping;v.renderer.toneMappingExposure=look.exposure;
     v.world.backgroundIntensity=look.sky;
   }
@@ -724,7 +720,7 @@ function updateCamera(v,now,landed){
     eye.copy(first.model.position);
     eye.y=Math.max(flightAltitude,eye.y)+.11;
     camera.position.copy(eye);
-    camera.lookAt(aim.set(eye.x-Math.sin(yaw)*3,eye.y-.47,eye.z-Math.cos(yaw)*3));
+    camera.lookAt(aim.set(eye.x-Math.sin(yaw)*3,eye.y-(v.environment==="hybrid"?.64:.47),eye.z-Math.cos(yaw)*3));
   }else if(mode==="chase"||lowAerial){
     swarmBounds.makeEmpty();
     active=v.drones.filter((_,i)=>!landed[i]);
@@ -734,7 +730,7 @@ function updateCamera(v,now,landed){
     swarmBounds.getCenter(center);
     swarmBounds.expandByScalar(.48);
     if(lowAerial){
-      const salta=v.environment==="salta";
+      const salta=mappedCity(v.environment);
       aim.copy(center);aim.y+=.17;
       for(const [dx,dz] of [[.28,1],[-.28,1],[1,.28],[-1,.28],[.28,-1],[-.28,-1]]){
         aerialOffset.set(salta?dz:dx,0,salta?dx:dz).normalize();
@@ -802,11 +798,8 @@ function rebuildAirborne(v,frame,colors,dark,models){
 }
 function rebuildSaltaPads(v,goals,colors){
   if(!v.saltaPads){v.saltaPads=new T.Group();v.city.add(v.saltaPads);}
-  v.saltaPads.traverse(o=>{
-    if(o.isMesh&&o.material.emissiveIntensity===1.5)o.material.dispose();
-  });
   v.saltaPads.clear();
-  goals.forEach(([x,y],i)=>landingPad(v.saltaPads,x,v.size-1-y,colors[i%colors.length]));
+  goals.forEach(([x,y],i)=>deliveryPoint(v.saltaPads,x,v.size-1-y,colors[i%colors.length]));
 }
 function rebuild(v,scene,frame,colors,environment){
   v.city.traverse(o=>{
@@ -840,13 +833,14 @@ function rebuild(v,scene,frame,colors,environment){
         ()=>document.dispatchEvent(new Event("flightgoogleready")));
     }
   }
-  const pad=environment==="salta"?()=>{}:(parent,x,z,i)=>landingPad(parent,x,z,colors[i%colors.length]);
+  const mapped=mappedCity(environment);
+  const pad=mapped?()=>{}:(parent,x,z,i)=>deliveryPoint(parent,x,z,colors[i%colors.length]);
   const {traffic,water,buildings,cables=[]}=dark
     ? andean.andeanCity(v.city,scene,pad,
-      {overlay,models,low:v.level==="low",district:environment==="salta"?salta:null})
+      {overlay,models,low:v.level==="low",district:mapped?salta:null,hybrid:environment==="hybrid"})
     : cityBlock(v.city,scene,colors,v.level!=="low");
-  if(environment==="salta")rebuildSaltaPads(v,scene.goals,colors);
-  if(localCity(environment))andean.andeanHorizon(v.city,mid,environment==="salta");
+  if(mapped)rebuildSaltaPads(v,scene.goals,colors);
+  if(localCity(environment))andean.andeanHorizon(v.city,mid,mapped);
   else if(!overlay)batchCity(v.city.children[0]);
   v.traffic=traffic;v.buildings=buildings;v.streetModels=streetModels;
   v.cablePositions=cables;
@@ -912,7 +906,7 @@ function sameCells(a,b){
   return a===b||a?.length===b.length&&a.every(([x,y],i)=>x===b[i][0]&&y===b[i][1]);
 }
 function updateScene(v,scene,frame,colors,environment){
-  const salta=environment==="salta";
+  const salta=mappedCity(environment);
   if(v.size!==scene.size||v.environment!==environment||
     (salta?!sameCells(v.blocks,scene.static):v.blocks!==scene.static||v.goals!==scene.goals)||
     (environment==="google"&&v.googleConfig!==googleSource)||

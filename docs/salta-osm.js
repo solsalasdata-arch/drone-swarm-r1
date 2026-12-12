@@ -96,7 +96,46 @@ function fillRoof(batch,triangle,axis,ridge,height){
   }
 }
 
-function saltaDistrict(data,{root,mid,n,low,place,tree,lamp,slab,buildingMaterials:m,buildings}){
+export function fitStreetModel(footprint,streets){
+  if(footprint.length!==1)return null;
+  const ring=signedArea(footprint[0])>0?footprint[0]:footprint[0].slice().reverse();
+  const edges=ring.map(([x,z],i)=>{
+    const [bx,bz]=ring[(i+1)%ring.length];
+    return [x,z,bx-x,bz-z];
+  });
+  if(edges.some(([, ,dx,dz],i)=>dx*edges[(i+1)%edges.length][3]-dz*edges[(i+1)%edges.length][2]<-1e-7))return null;
+  let frontage,best=Infinity;
+  for(const edge of edges){
+    const [x,z,dx,dz]=edge,l=Math.hypot(dx,dz);
+    if(l<.20)continue;
+    const px=x+dx/2,pz=z+dz/2;
+    for(const [ax,az,bx,bz] of streets){
+      const u=bx-ax,v=bz-az,len=u*u+v*v;
+      if(Math.abs(px-ax)>Math.abs(u)+2||Math.abs(pz-az)>Math.abs(v)+2)continue;
+      const t=Math.min(1,Math.max(0,((px-ax)*u+(pz-az)*v)/len));
+      const score=Math.hypot(px-ax-t*u,pz-az-t*v)+.28*(1-Math.abs(dx*u+dz*v)/(l*Math.sqrt(len)));
+      if(score<best){best=score;frontage=edge;}
+    }
+  }
+  if(!frontage||best>1.2)return null;
+  const [, ,dx,dz]=frontage, length=Math.hypot(dx,dz), ux=-dx/length,uz=-dz/length;
+  const along=ring.map(([x,z])=>x*ux+z*uz), depth=ring.map(([x,z])=>z*ux-x*uz);
+  const left=Math.min(...along),right=Math.max(...along),back=Math.min(...depth),front=Math.max(...depth);
+  const w=right-left,d=front-back;
+  if(Math.min(w,d)<.29||Math.max(w,d)>1.75||Math.max(w/d,d/w)>2.8||signedArea(ring)<w*d*.84)return null;
+  const cx=(left+right)/2,cz=(back+front)/2;
+  for(const f of [.98,.92,.86]){
+    const corners=[-1,1].flatMap(a=>[-1,1].map(b=>{
+      const u=cx+a*w*f/2,v=cz+b*d*f/2;
+      return [u*ux-v*uz,u*uz+v*ux];
+    }));
+    if(corners.every(([x,z])=>edges.every(([ax,az,ex,ez])=>ex*(z-az)-ez*(x-ax)>=-1e-7)))
+      return {x:cx*ux-cz*uz,z:cx*uz+cz*ux,w:w*f,d:d*f,turn:-Math.atan2(uz,ux)};
+  }
+  return null;
+}
+
+function saltaDistrict(data,{root,mid,n,low,hybrid=false,place,tree,lamp,slab,buildingMaterials:m,buildings}){
   const groups=new Map();
   function batch(material){
     if(!groups.has(material))groups.set(material,{positions:[],colors:[],uvs:[]});
@@ -104,11 +143,13 @@ function saltaDistrict(data,{root,mid,n,low,place,tree,lamp,slab,buildingMateria
   }
   const local=p=>scaleFootprint([p],mid)[0];
   const near=([x,z],margin=4)=>x>-.5-margin&&x<n-.5+margin&&z>-.5-margin&&z<n-.5+margin;
+  const streetSegments=[];
   const facadeAt=(kind,id)=>{
     if(kind==="glass")return m.towerGlass[Math.floor(variation(id)*m.towerGlass.length)];
     if(kind==="brick")return m.walls[4];
     if(kind==="concrete")return m.towerConcrete;
-    return m.walls[Math.floor(variation(id)*4)];
+    const colors=hybrid?m.saltaWalls:m.walls.slice(0,4);
+    return colors[Math.floor(variation(id)*colors.length)];
   };
   for(const [i,block] of data.blocks.entries()){
     const [rings,faces]=triangulate(scaleFootprint(block,mid)), points=rings.flat();
@@ -128,9 +169,12 @@ function saltaDistrict(data,{root,mid,n,low,place,tree,lamp,slab,buildingMateria
     for(let i=1;i<points.length;i++){
       const [ax,az]=points[i-1],[bx,bz]=points[i], dx=bx-ax,dz=bz-az,length=Math.hypot(dx,dz);
       if(length<.004)continue;
+      if(hybrid&&main)streetSegments.push([ax,az,bx,bz]);
       const turn=-Math.atan2(dz,dx),x=(ax+bx)/2,z=(az+bz)/2, nx=dz/length,nz=-dx/length;
       if(main)slab(m.stone,x,.002,z,length+.035,.012,width+.22,turn);
       slab(kind==="footway"||kind==="pedestrian"?m.stone:m.road,x,.010,z,length+.035,.011,width,turn);
+      if(hybrid&&main&&width>.36&&length>.50)
+        slab(m.streetMark,x,.018,z,Math.min(length*.32,.31),.001,.011,turn);
       if(!main||distance([x-mid,z-mid])>34||length<.42)continue;
       const count=Math.max(1,Math.floor(length/1.65));
       for(let j=0;j<count;j++){
@@ -141,6 +185,20 @@ function saltaDistrict(data,{root,mid,n,low,place,tree,lamp,slab,buildingMateria
       }
       if(!near([x,z],1.1)&&length>.65&&variation(i+az,ax)>.86)
         place("city-taxi",x+nx*(width*.30),z+nz*(width*.30),.105,.09,.22,turn+Math.PI/2);
+      if(hybrid&&kind==="residential"&&length>1.25&&variation(i+ax,az)>.78){
+        const span=Math.min(length*.74,1.8), px=x+nx*(width/2+.09), pz=z+nz*(width/2+.09);
+        const ends=[-span/2,span/2].map(t=>[px+t*dx/length,pz+t*dz/length]);
+        if(outsideFlightArea(ends,n)){
+          for(const [a,b] of ends)if(!place("concrete-utility-pole",a,b,.052,.52,.052))
+            slab(m.iron,a,.26,b,.034,.52,.034);
+          const sag=t=>.43+.08*(2*t/span)**2;
+          for(let k=0;k<8;k++){
+            const a=span*(k/8-.5),b=a+span/8,t=(a+b)/2,dy=sag(b)-sag(a);
+            slab(m.iron,px+t*dx/length,(sag(a)+sag(b))/2,pz+t*dz/length,
+              Math.hypot(b-a,dy)+.004,.0035,.0035,turn,Math.atan2(dy,b-a));
+          }
+        }
+      }
     }
   }
   for(const [id,tags,footprint] of data.buildings){
@@ -150,10 +208,22 @@ function saltaDistrict(data,{root,mid,n,low,place,tree,lamp,slab,buildingMateria
     const cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
     const viewDistance=distance([cx-mid,cz-mid]), h=buildingHeight(id,tags)/metersPerCell;
     const floorCount=Math.max(1,Math.min(40,Math.round(Number(tags["building:levels"])||h*metersPerCell/3)));
+    const fit=hybrid&&viewDistance<(low?13:23)&&fitStreetModel(rings,streetSegments);
+    if(fit){
+      const {x,z,w,d,turn}=fit;
+      const name=floorCount<=3?"adobe-house":floorCount>=10?"office-tower":variation(id,22)<.60?"apartment-block":"pencil-building";
+      if(place(name,x,z,w,h,d,turn,.003,low||viewDistance>12?2:1)){
+        if(near([cx,cz],5)){
+          const box=new T.Box3(new T.Vector3(b.minX,.003,b.minZ),new T.Vector3(b.maxX,h+.003,b.maxZ));
+          buildings.push({bounds:box,meshes:[makeOccluder(box)]});
+        }
+        continue;
+      }
+    }
     const type=tags["building:material"]??(floorCount>7?(variation(id,9)>.7?"glass":"concrete"):"plaster");
     const facade=facadeAt(type,id), wall=batch(facade);
     const pitched=["gabled","hipped","pyramidal","half-hipped"].includes(tags["roof:shape"])||
-      (!tags["roof:shape"]&&floorCount<4&&variation(id,24)>.72);
+      (!tags["roof:shape"]&&floorCount<4&&variation(id,24)>(hybrid?.48:.72));
     const roofHeight=pitched?Math.min(h*.3,(meters(tags["roof:height"])||1.3)/metersPerCell):0;
     const baseY=.003,eaves=h-roofHeight+baseY, story=(eaves-baseY)/floorCount;
     const nearDetail=viewDistance<(low?8:15), trimDetail=!low&&viewDistance<9;

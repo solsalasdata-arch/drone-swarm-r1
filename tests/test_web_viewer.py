@@ -111,8 +111,8 @@ const assert = require('node:assert/strict');
 const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
 const drawCode = source.slice(source.indexOf('function sameCells('), source.indexOf('function show2D('));
 let landed;
-const drawFrame = new Function('configure','streetModels','updateCamera','environmentSetting','localCity',
-  drawCode + '\\nreturn drawFrame;')(() => {}, undefined, (_view,_now,flags) => { landed = flags; }, () => 'urban', () => false);
+const drawFrame = new Function('configure','streetModels','updateCamera','environmentSetting','localCity','mappedCity',
+  drawCode + '\\nreturn drawFrame;')(() => {}, undefined, (_view,_now,flags) => { landed = flags; }, () => 'urban', () => false, () => false);
 const blocks = [], goals = [];
 const scene = {static: blocks, goals};
 const view = {blocks, goals, environment: 'urban', drones: [], birds: [], traffic: [], target: {classList: {toggle() {}}}};
@@ -152,8 +152,8 @@ const T = {WebGLRenderer: Renderer, Scene, FogExp2: Fog, PerspectiveCamera: Stub
 const skyTexture = {}, hdr = {};
 const assetsReady = Promise.resolve([hdr]);
 const setupCode = source.slice(source.indexOf('function setup('), source.indexOf('function configure('));
-const setup = new Function('T','OrbitControls','skyTexture','assetsReady','loadStreetModels','localCity',
-  setupCode + '\nreturn setup;')(T, OrbitControls, skyTexture, assetsReady, () => Promise.resolve(), () => false);
+const setup = new Function('T','OrbitControls','skyTexture','assetsReady','loadStreetModels','localCity','mappedCity',
+  setupCode + '\nreturn setup;')(T, OrbitControls, skyTexture, assetsReady, () => Promise.resolve(), () => false, () => false);
 const {world} = setup({hidden: true}, {width: 1, height: 1});
 assert.equal(world.background, skyTexture);
 assetsReady.then(() => {
@@ -336,8 +336,8 @@ const assert = require('node:assert/strict');
 const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
 const code = source.slice(source.indexOf('function sameCells('), source.indexOf('function drawFrame('));
 const models = new Map(), calls = [];
-const updateScene = new Function('localCity','andeanModels','rebuild','rebuildSaltaPads','rebuildAirborne',
-  code + '\nreturn updateScene;')(() => true, models, () => calls.push('city'),
+const updateScene = new Function('localCity','mappedCity','andeanModels','rebuild','rebuildSaltaPads','rebuildAirborne',
+  code + '\nreturn updateScene;')(() => true, name=>name==='salta'||name==='hybrid', models, () => calls.push('city'),
   () => calls.push('pads'), () => calls.push('airborne'));
 const scene = {size:12, static:[[0,1],[1,1]], goals:[[10,9]]};
 const view = {size:12, blocks:structuredClone(scene.static), goals:structuredClone(scene.goals),
@@ -372,7 +372,7 @@ const docs = process.argv[1], url=pathToFileURL(docs+'/vendor/three.module.min.j
 (async()=>{
   const code = readFileSync(docs+'/salta-osm.js','utf8').replace('"three"', JSON.stringify(url))
     .replace('new URL(`./assets/${name}.json`,import.meta.url)', 'name');
-  const {scaleFootprint,outsideFlightArea,buildingHeight,loadDistrict}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+  const {scaleFootprint,outsideFlightArea,buildingHeight,loadDistrict,fitStreetModel}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
   const T=await import(url);
   const data=JSON.parse(readFileSync(docs+'/assets/salta-osm.json'));
   assert.deepEqual(data.center,[-24.7883,-65.4106]);
@@ -395,6 +395,11 @@ const docs = process.argv[1], url=pathToFileURL(docs+'/vendor/three.module.min.j
   const [outside]=scaleFootprint(shape(60,90),mid),[inside]=scaleFootprint(shape(240,275),mid);
   assert(outsideFlightArea(outside,n));
   assert(!outsideFlightArea(inside,n));
+  const [rect]=[[[0,0],[1,0],[1,.6],[0,.6]]];
+  const fit=fitStreetModel([rect],[[0,-.3,1,-.3]]);
+  assert(fit&&fit.w<1&&fit.d<.6&&Math.abs(fit.turn)===Math.PI);
+  assert.equal(fitStreetModel([rect,rect],[[0,-.3,1,-.3]]),null);
+  assert.equal(fitStreetModel([[[0,0],[1,0],[1,1],[.5,.5],[0,1]]],[[0,-.3,1,-.3]]),null);
   district({root,mid,n,low:false,place(){},tree(){},lamp(){},slab(){},buildingMaterials:mat,buildings});
   assert(root.children.length>0);
   for (const mesh of root.children) {
@@ -531,9 +536,9 @@ const docs = process.argv[1];
   const T = await import(pathToFileURL(docs + '/vendor/three.module.min.js'));
   const source = readFileSync(docs + '/vuelo3d.js', 'utf8');
   const cameraCode = source.slice(source.indexOf('const cameraSetting'), source.indexOf('function rebuild'));
-  const {updateCamera: update, clearChase} = new Function('T', 'cameraLooks', 'document', 'mix', 'reducedMotion','localCity',
+  const {updateCamera: update, clearChase} = new Function('T', 'cameraLooks', 'document', 'mix', 'reducedMotion','localCity','mappedCity',
     cameraCode + '\nreturn {updateCamera,clearChase};')(T, {chase: {fov: 58, near: .1}},
-      {getElementById: () => ({value: 'chase'})}, (a,b,t) => a+(b-a)*t, {matches: false},()=>false);
+      {getElementById: () => ({value: 'chase'})}, (a,b,t) => a+(b-a)*t, {matches: false},()=>false,()=>false);
   const points = [[0, 1.9, 0], [10, 2, 9], [0, 1.9, 10], [10, 2, 0]];
   const drones = points.map(() => ({
     model: new T.Object3D(), marker: {}, estimate: {}, estimateLink: {},

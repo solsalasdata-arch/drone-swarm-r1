@@ -168,18 +168,12 @@
     const project=(a,b)=>px(lerp(a[0],b[0],u),lerp(a[1],b[1],u));
     g.drawImage(background(canvas,scene.size,scene.static,px,c),0,0);
     scene.goals.forEach((p,i)=>{
-      const [x,y]=px(...p), r=c*.31, tone=colors[i%colors.length];
+      const [x,y]=px(...p), r=c*.26, tone=colors[i%colors.length];
+      g.beginPath();g.arc(x,y,r,0,TAU);
+      g.strokeStyle=tone;g.lineWidth=Math.max(1.5,c*.018);g.stroke();
       g.save();g.translate(x,y);g.scale(c,c);
-      box(g,-.40,-.29,.77,.73,.09,["#4a4856","#292530","#393241"]);
-      g.strokeStyle="#928780";g.lineWidth=.012;g.strokeRect(-.352,-.335,.69,.65);
+      box(g,-.07,-.033,.14,.10,.027,["#697077","#33383e","#444951"]);
       g.restore();
-      disk(g,x,y,r,"#20212b");g.strokeStyle=tone;g.lineWidth=Math.max(1.5,c*.038);g.stroke();
-      for(let j=0;j<8;j++){
-        const a=j*TAU/8, lx=x+Math.cos(a)*r, ly=y+Math.sin(a)*r;
-        disk(g,lx,ly,c*.056,tone+"55");disk(g,lx,ly,c*.023,"#f4f7df");
-      }
-      g.fillStyle="#e3edf0"; g.font=`bold ${Math.max(8,c*.33)}px system-ui`;
-      g.textAlign="center"; g.textBaseline="middle"; g.fillText("H",x,y);
     });
     frame.p.forEach((p,i)=>{
       const [x,y]=project(prev.p[i],p), color=colors[i%colors.length];
@@ -295,7 +289,7 @@
       if(loading)loading.hidden=(!pending&&!environmentRequest&&!googleLoading)||failed||select.value!=="3d";
       if(obstacles)obstacles.hidden=failed||select.value!=="3d"||displayedEnvironment==="urban";
       if(osmAttribution){
-        osmAttribution.hidden=failed||select.value!=="3d"||displayedEnvironment!=="salta";
+        osmAttribution.hidden=failed||select.value!=="3d"||!["salta","hybrid"].includes(displayedEnvironment);
         const estimated=window.Vuelo3D?.saltaEstimated?.();
         if(overtureAttribution)overtureAttribution.hidden=estimated!==false;
         if(estimatedAttribution)estimatedAttribution.hidden=!estimated;
@@ -343,6 +337,7 @@
       pending=true;loadingState();
       moduleRequest=import("./vuelo3d.js").then(()=>{
         refresh();
+        if(environment?.value==="hybrid")chooseEnvironment("hybrid");
         return window.Vuelo3D.loading();
       }).then(()=>{pending=false;loadingState();},()=>fallback("No se pudo cargar Vuelo 3D. Mostrando Vuelo 2D."));
     }
@@ -362,7 +357,7 @@
         environmentRequest=null;
         displayedEnvironment="urban";
         environment.value="urban";
-        const label=name==="salta"?"Salta (OpenStreetMap)":"Metrópolis andina";
+        const label=name==="hybrid"?"Salta":name==="salta"?"Salta (OpenStreetMap)":"Metrópolis andina";
         notice.textContent="No se pudo cargar "+label+". Mostrando Ciudad urbana.";
         notice.hidden=false;
         refresh();

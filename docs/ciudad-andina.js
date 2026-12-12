@@ -9,6 +9,8 @@ const ball=new T.IcosahedronGeometry(1,1);
 const pole=new T.CylinderGeometry(.65,1,1,8);
 const surface=(color,emissive=0)=>new T.MeshStandardMaterial({color,emissive,roughness:.83});
 const walls=[0xe8e1d4,0xad9b81,0xd9cab2,0xe6e4dc,0xb8a494].map(c=>surface(c));
+const saltaWalls=[0xeae3d7,0xd4b388,0xe5c2af,0xe0caa0,0xd1beb2].map(c=>surface(c));
+const streetMark=surface(0xa4a091);
 const tile=[0xae8c81,0xd4b0a4,0xa38a86,0xdfc1ae,0x968784].map(c=>surface(c));
 const greyRoof=surface(0x999894);
 const towerGlass=[0x3a4957,0x4b6269,0x474950].map(c=>new T.MeshPhysicalMaterial({color:c,roughness:.24,metalness:.55,clearcoat:.38}));
@@ -76,7 +78,7 @@ export function loadAndeanAssets(){
     applyTextures(mats,{map:maps[0],normalMap:maps[1],roughnessMap:maps[2]},meters);
   }
   assets=Promise.allSettled([
-    textures("concrete_wall_001",[...walls.slice(0,4),towerConcrete,greyRoof,rose,stucco],3.5),
+    textures("concrete_wall_001",[...walls.slice(0,4),...saltaWalls,towerConcrete,greyRoof,rose,stucco],3.5),
     textures("brick_wall_001",[walls[4]],2.7),
     textures("roof_tiles_14",tile,2.6),
     textures("asphalt_02",[road,avenue],5),
@@ -118,7 +120,7 @@ const gable=(()=>{
   return new T.ExtrudeGeometry(s,{depth:1,bevelEnabled:false}).translate(0,0,-.5);
 })();
 
-export function andeanCity(root,scene,pad,{overlay=false,models,low=false,district}={}){
+export function andeanCity(root,scene,pad,{overlay=false,models,low=false,district,hybrid=false}={}){
   const n=scene.size, mid=(n-1)/2, batches=new Map(), buildings=[];
   const occupied=new Set(scene.static.map(([x,y])=>x+":"+y)), cables=[];
   const stamp=new T.Object3D();
@@ -308,6 +310,10 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
         bounds.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
       }
       buildings.push({meshes:solids,bounds});solids=null;
+    }else if(hybrid){
+      const plaza=hash(Math.floor(x/3),Math.floor(z/3),9)>.34;
+      slab(plaza?stone:yard,x,.0015,z,1,.006,1);
+      if(plaza&&hash(x,z,74)>.67)slab(lawn,x+.19,.004,z-.18,.49,.005,.32);
     }else if(!overlay&&!district){
       const ns=(x+1)%4===0||x===Math.floor(n/2), ew=y%4===1;
       if(ns){
@@ -331,7 +337,7 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
     }
   }
   if(district){
-    district({root,mid,n,low,place,tree,lamp,slab,buildingMaterials:{walls,tile,greyRoof,towerGlass,towerConcrete,road,lawn,yard,stone,stucco,iron,windowLight},buildings});
+    district({root,mid,n,low,hybrid,place,tree,lamp,slab,buildingMaterials:{walls,saltaWalls,tile,greyRoof,towerGlass,towerConcrete,road,lawn,yard,stone,stucco,iron,windowLight,streetMark},buildings});
   }else if(!overlay){
   const pitch=3.55;
   for(let ix=-11;ix<=11;ix++)for(let iz=-13;iz<=9;iz++){
