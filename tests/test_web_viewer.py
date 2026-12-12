@@ -584,6 +584,20 @@ const docs = process.argv[1];
     assert(camera.position.distanceTo(view.controls.target) < compactDistance + 1);
     update(view, 1000, [1,1,1,1]);
     assert(camera.position.toArray().every(Number.isFinite));
+    view.environment = 'hybrid';
+    view.mode = null;
+    drones.forEach(({model},i) => model.position.set(5+i*.25, 1.34, 5));
+    update(view, 1100, [0,0,0,0]);
+    assert(camera.position.y >= 1.57 && camera.position.y <= 1.70, camera.position.y);
+    drones.forEach(({model},i) => model.position.set(...points[i]));
+    drones[3].model.position.y = .62;
+    update(view, 1200, [0,0,0,0]);
+    camera.updateMatrixWorld();
+    for (const {model} of drones)
+      for (const x of [-.48,.48]) for (const y of [-.48,.48]) for (const z of [-.48,.48]) {
+        const p = new T.Vector3(x,y,z).add(model.position).project(camera);
+        assert(Math.abs(p.x) <= .861 && Math.abs(p.y) <= .861 && Math.abs(p.z) < 1);
+      }
     const ring = [];
     for (const [x,z,w,d] of [[6,4.35,5,.2],[6,5.65,5,.2],[4.35,5,.2,1.5],[7.65,5,.2,1.5]]) {
       const mesh = new T.Mesh(new T.BoxGeometry(w,6,d),new T.MeshBasicMaterial());

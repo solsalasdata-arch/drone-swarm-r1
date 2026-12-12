@@ -219,6 +219,14 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
       }
     }
   }
+  function recordBuilding(){
+    const bounds=new T.Box3();
+    for(const mesh of solids){
+      if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
+      bounds.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
+    }
+    buildings.push({meshes:solids,bounds});solids=null;
+  }
   function streetCanyon(){
     slab(road,mid,.026,mid,n+.47,.016,n+.47);
     for(let side=0;side<4;side++){
@@ -230,14 +238,16 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
       for(let i=0;i<n;i++){
         const t=i-mid, [x,z]=point(t,.84), [px,pz]=point(t,.305), floors=2+(hash(x,z,87)>.62?1:0);
         const tower=side===0&&i===Math.floor(n*.26);
+        solids=[];
         colonial(x,z,1,.82,turn,floors,!tower&&i%3===1);
         if(tower){
-          slab(rose,x,1.31,z,.38,2.62,.38);
+          slab(rose,x,1.31,z,.38,2.62,.38,0,0,true);
           for(const y of [1.06,1.51,1.94,2.38,2.63])slab(stucco,x,y,z,.43,.052,.43);
           for(const y of [1.73,2.16,2.49])slab(doors,x,y,z+.192,.125,.20,.029);
           add(pole,rose,x,2.79,z,.31,.29,.31);
           slab(iron,x,3.01,z,.02,.25,.02);slab(iron,x,3.04,z,.13,.021,.02);
         }
+        recordBuilding();
         if(i%4===0)tree(px,pz,.87);
         if(i%4===2)lamp(px,pz,.63);
         if(i%3!==2){
@@ -374,12 +384,7 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
         if(!low&&asset!=="adobe-house"&&hash(x,z,70)>.42)
           place("ac-unit-on-ground-blocks",x+.18,z+.11,.13,.065,.12,0,.045+height);
       }else courtyard(x,z,.92,.188,true);
-      const bounds=new T.Box3();
-      for(const mesh of solids){
-        if(!mesh.geometry.boundingBox)mesh.geometry.computeBoundingBox();
-        bounds.union(mesh.geometry.boundingBox.clone().applyMatrix4(mesh.matrixWorld));
-      }
-      buildings.push({meshes:solids,bounds});solids=null;
+      recordBuilding();
     }else if(hybrid){
       if(x%3!==1&&y%3!==1)slab(avenue,x,.033,z,.97,.003,.97);
       if(x%3===1&&y%3!==1)slab(streetMark,x,.035,z,.013,.001,.34);

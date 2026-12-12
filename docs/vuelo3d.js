@@ -713,6 +713,21 @@ function clearChase(eye,aim,bounds,camera,active,buildings,minElevation){
     if(tryPose(vertical,overheadBounds,Math.min(distance,camera.far*.85)))return;
   }
 }
+function canyonChase(eye,aim,bounds,camera,active,buildings,n){
+  bounds.getCenter(aim);
+  const heading=active[0].model.rotation.y;
+  const radius=Math.max(2.15,bounds.getSize(corner).length()*.5);
+  for(const height of [1.57,1.9,2.4,3.1,4.2]){
+    for(const offset of [0,.72,-.72,1.5,-1.5,2.3,-2.3,Math.PI]){
+      const angle=heading+offset;
+      eye.set(aim.x+Math.sin(angle)*radius,Math.max(height,aim.y+.04),aim.z+Math.cos(angle)*radius);
+      fitChase(eye,aim,bounds,camera);
+      if(height===1.57&&(eye.x<-.43||eye.x>n-.57||eye.z<-.43||eye.z>n-.57))continue;
+      if(!chaseBlocked(eye,active,buildings))return;
+    }
+  }
+  clearChase(eye,aim,bounds,camera,active,buildings,0);
+}
 function updateCamera(v,now,landed){
   const mode=cameraSetting(), changed=v.mode!==mode;
   const n=v.size, mid=(n-1)/2, {camera,controls}=v;
@@ -741,23 +756,6 @@ function updateCamera(v,now,landed){
     eye.y=Math.max(hybrid?saltaFlightAltitude:flightAltitude,eye.y)+.11;
     camera.position.copy(eye);
     camera.lookAt(aim.set(eye.x-Math.sin(yaw)*3,eye.y-(v.environment==="hybrid"?.64:.47),eye.z-Math.cos(yaw)*3));
-  }else if(mode==="chase"&&hybrid){
-    const leader=v.drones.find((_,i)=>!landed[i])??first;
-    const direction=leader.model.rotation.y;
-    aim.copy(leader.model.position);aim.y=Math.max(1.03,aim.y-.10);
-    camera.position.copy(leader.model.position);
-    camera.position.y=Math.max(saltaFlightAltitude,leader.model.position.y+.10);
-    for(const radius of [2.15,1.3,.65]){
-      let found=false;
-      for(const offset of [0,.72,-.72,1.5,-1.5,Math.PI]){
-        const angle=direction+offset;
-        eye.set(aim.x+Math.sin(angle)*radius,Math.max(1.57,leader.model.position.y+.14),aim.z+Math.cos(angle)*radius);
-        if(eye.x<-.43||eye.x>n-.57||eye.z<-.43||eye.z>n-.57||chaseBlocked(eye,[leader],v.buildings))continue;
-        camera.position.copy(eye);found=true;break;
-      }
-      if(found)break;
-    }
-    camera.lookAt(aim);
   }else if(mode==="chase"||lowAerial){
     swarmBounds.makeEmpty();
     active=v.drones.filter((_,i)=>!landed[i]);
@@ -766,7 +764,11 @@ function updateCamera(v,now,landed){
     const farthest=swarmBounds.max.z, spread=Math.hypot(swarmBounds.max.x-swarmBounds.min.x,swarmBounds.max.z-swarmBounds.min.z);
     swarmBounds.getCenter(center);
     swarmBounds.expandByScalar(.48);
-    if(lowAerial){
+    if(mode==="chase"&&hybrid){
+      canyonChase(eye,aim,swarmBounds,camera,active,v.buildings,n);
+      camera.position.copy(eye);controls.target.copy(aim);
+      camera.lookAt(aim);
+    }else if(lowAerial){
       const salta=mappedCity(v.environment);
       aim.copy(center);aim.y+=.17;
       for(const [dx,dz] of [[.28,1],[-.28,1],[1,.28],[-1,.28],[.28,-1],[-.28,-1]]){

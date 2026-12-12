@@ -88,7 +88,8 @@ estimados**: hileras perimetrales con patios, derivadas de las calles reales.
 
 La grilla se superpone a la red vial al este de la plaza. En **Salta** cada
 celda equivale visualmente a **9 m**: una hilera colonial reconstruida enmarca
-las calles, y las cámaras FPV y Seguimiento vuelan a unos **13–15 m**. Día es
+las calles. FPV vuela a unos **13 m** y Seguimiento parte de **14 m**, pero
+se aleja o sube si hace falta para encuadrar a todos los drones activos. Día es
 la luz inicial; el control **Luz de Salta** permite elegir Atardecer.
 **Salta (OpenStreetMap)** conserva la escala anterior de 18 m por celda.
 Se omiten las huellas que tocan la grilla o su margen de seguridad;
