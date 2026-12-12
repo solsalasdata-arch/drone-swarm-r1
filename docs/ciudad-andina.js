@@ -8,11 +8,11 @@ const box=new T.BoxGeometry();
 const ball=new T.IcosahedronGeometry(1,1);
 const pole=new T.CylinderGeometry(.65,1,1,8);
 const surface=(color,emissive=0)=>new T.MeshStandardMaterial({color,emissive,roughness:.83});
-const walls=[0xf1e5cf,0xca9a60,0xefd0a2,0xefeee4,0xd2a788].map(c=>surface(c));
-const tile=[0xab5137,0xc77744,0x843e35,0xd38a59,0x793b36].map(c=>surface(c));
-const greyRoof=surface(0x717981);
-const towerGlass=[0x314a64,0x38586b,0x3d465b].map(c=>new T.MeshStandardMaterial({color:c,roughness:.22,metalness:.48}));
-const towerConcrete=surface(0x777981);
+const walls=[0xe8e1d4,0xad9b81,0xd9cab2,0xe6e4dc,0xb8a494].map(c=>surface(c));
+const tile=[0xae8c81,0xd4b0a4,0xa38a86,0xdfc1ae,0x968784].map(c=>surface(c));
+const greyRoof=surface(0x999894);
+const towerGlass=[0x3a4957,0x4b6269,0x474950].map(c=>new T.MeshPhysicalMaterial({color:c,roughness:.24,metalness:.55,clearcoat:.38}));
+const towerConcrete=surface(0xb3b0a7);
 const towerDark=surface(0x273243);
 const beacon=surface(0xff473f,0xff211a);beacon.emissiveIntensity=2.8;
 const cableMetal=surface(0x4a4139);
@@ -25,9 +25,9 @@ const doors=surface(0x402e2b), glass=surface(0x8c6141,0xa55d21);
 const lawn=surface(0x2f463b), stone=surface(0x8c8177), road=surface(0x343e4b);
 const curb=surface(0x68645e), avenue=surface(0x46505b);
 const stripe=surface(0xb79862,0x493517), treeColors=[0x304d3f,0x42614c,0x617155].map(c=>surface(c));
-const bulb=surface(0xffcd83,0xffad46);bulb.emissiveIntensity=2.3;
-const windowLight=[0xffa849,0xffdf9a,0x4c352e].map((c,i)=>{
-  const mat=surface(c,i===2?0:c);mat.emissiveIntensity=i===2?0:1.2;return mat;
+const bulb=surface(0xffd7a3,0xffbd70);bulb.emissiveIntensity=1.8;
+const windowLight=[0xc99567,0xe4cfaf,0x4c474a,0x92a9bf].map((c,i)=>{
+  const mat=surface(c,i===2?0:c);mat.emissiveIntensity=i===2?0:i===0?1.08:.80;return mat;
 });
 const amber=surface(0x8d5836,0xff9944);amber.emissiveIntensity=.62;
 const glow=new T.ShaderMaterial({
@@ -38,10 +38,52 @@ const glow=new T.ShaderMaterial({
   `,
   fragmentShader:`
     varying vec2 p;
-    void main(){float a=max(0.,1.-dot(p,p));gl_FragColor=vec4(1.,.51,.14,.47*a*a);}
+    void main(){float a=max(0.,1.-dot(p,p));gl_FragColor=vec4(1.,.64,.34,.24*a*a);}
   `
 });
 const disc=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+
+function applyTextures(materials,textures,meters){
+  for(const mat of materials){
+    Object.assign(mat,textures);
+    mat.onBeforeCompile=shader=>{
+      shader.vertexShader=shader.vertexShader.replace("#include <uv_vertex>",`
+        #include <uv_vertex>
+        vec3 p = (instanceMatrix * vec4(position, 1.)).xyz;
+        vec3 n = normalize(mat3(instanceMatrix) * normal);
+        vec3 a = abs(n);
+        vec2 scaled = (a.y > .35 ? p.xz : a.x > a.z ? p.zy : p.xy) * ${(18/meters).toFixed(4)};
+        vMapUv = scaled;
+        vNormalMapUv = scaled;
+        vRoughnessMapUv = scaled;
+      `);
+    };
+    mat.customProgramCacheKey=()=>`andean-surface-${meters}`;
+    mat.normalScale.setScalar(.38);
+    mat.needsUpdate=true;
+  }
+}
+
+let assets, terrain;
+export function loadAndeanAssets(){
+  if(assets)return assets;
+  const loader=new T.TextureLoader();
+  async function textures(name,mats,meters){
+    const maps=await Promise.all(["Diffuse","nor_gl","Rough"].map(s=>loader.loadAsync(new URL(`./assets/${name}-${s}.jpg`,import.meta.url).href)));
+    maps[0].colorSpace=T.SRGBColorSpace;
+    for(const t of maps)t.wrapS=t.wrapT=T.RepeatWrapping;
+    applyTextures(mats,{map:maps[0],normalMap:maps[1],roughnessMap:maps[2]},meters);
+  }
+  assets=Promise.allSettled([
+    textures("concrete_wall_001",[...walls.slice(0,4),towerConcrete,greyRoof,rose,stucco],3.5),
+    textures("brick_wall_001",[walls[4]],2.7),
+    textures("roof_tiles_14",tile,2.6),
+    textures("asphalt_02",[road,avenue],5),
+    textures("concrete_pavement",[curb,stone],2.5),
+    loader.loadAsync(new URL("./assets/salta-valley-dem.png",import.meta.url).href).then(({image})=>{terrain=valleyTerrain(image);})
+  ]);
+  return assets;
+}
 
 function chamfer(){
   const s=new T.Shape();
@@ -177,12 +219,17 @@ export function andeanCity(root,scene,pad,{overlay=false}={}){
           const y=base+(floor+.54)*story;
           for(let column=-1;column<=1;column++){
             const value=hash(tx+column*.17,tz+floor*.23,sign+18);
-            if(value<.52)slab(windowLight[value<.27?0:1],tx+column*w*.27,y,tz+sign*d*.509,w*.15,.061,.014);
+            if(value<.48)slab(windowLight[value<.16?0:value<.33?1:3],tx+column*w*.27,y,tz+sign*d*.509,w*(.12+value*.14),.057,.008);
             const other=hash(tx+floor*.11,tz+column*.19,sign+52);
             if(other<.52)slab(windowLight[other<.27?0:1],tx+sign*w*.509,y,tz+column*d*.27,.014,.061,d*.17);
           }
         }
       }
+      const equipment=hash(tx,tz,88);
+      slab(towerConcrete,tx-.19,roof+.11,tz+.16,.22,.13,.27);
+      slab(towerDark,tx-.19,roof+.181,tz+.16,.155,.018,.185);
+      if(equipment>.45)add(pole,greyRoof,tx+.27,roof+.14,tz+.21,.095,.20,.095);
+      else add(pole,iron,tx-.21,roof+.29,tz-.16,.009,.44,.009);
     }
   }
   if(!overlay){
@@ -221,12 +268,12 @@ export function andeanCity(root,scene,pad,{overlay=false}={}){
     }else if(!overlay){
       const ns=(x+1)%4===0||x===Math.floor(n/2), ew=y%4===1;
       if(ns){
-        slab(avenue,x,.001,z,.83,.005,1.005);
-        for(const side of [-1,1])slab(curb,x+side*.451,.013,z,.087,.026,1.004);
+        slab(avenue,x,.001,z,.53,.005,1.005);
+        for(const side of [-1,1])slab(curb,x+side*.319,.013,z,.111,.026,1.004);
         slab(stripe,x,.008,z,.017,.008,.36);
       }
       if(ew){
-        slab(avenue,x,.004,z,1.004,.006,.83);
+        slab(avenue,x,.004,z,1.004,.006,.53);
         slab(stripe,x,.008,z,.36,.008,.018);
       }
       if(ns||ew)lamp(x-.36,z+.32);
@@ -308,6 +355,28 @@ export function andeanCity(root,scene,pad,{overlay=false}={}){
 
 const mountainMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,dithering:true});
 const strataMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,dithering:true,fog:false});
+function valleyTerrain(image){
+  const canvas=document.createElement("canvas");
+  canvas.width=image.width;canvas.height=image.height;
+  const ctx=canvas.getContext("2d",{willReadFrequently:true});
+  ctx.drawImage(image,0,0);
+  const data=ctx.getImageData(0,0,image.width,image.height).data;
+  const sample=(x,z)=>{const i=(z*image.width+x)*4;return (data[i]*256+data[i+1])/4;};
+  const center=sample(image.width>>1,image.height>>1);
+  const resolution=160, width=214;
+  const geo=new T.PlaneGeometry(width,width,resolution,resolution).rotateX(-Math.PI/2);
+  const p=geo.attributes.position, colors=[], ground=new T.Color(), haze=new T.Color(0x52677b);
+  for(let i=0;i<p.count;i++){
+    const x=i%(resolution+1),z=Math.floor(i/(resolution+1)),r=Math.hypot(p.getX(i),p.getZ(i));
+    const h=sample(Math.round(x/resolution*(image.width-1)),Math.round(z/resolution*(image.height-1)))-center;
+    const apron=T.MathUtils.smoothstep(r,21,43);
+    p.setY(i,-.18+apron*h/84);
+    ground.set(0x39434a).lerp(haze,T.MathUtils.clamp(.19+r/130-h/5300,.12,.88));
+    colors.push(ground.r,ground.g,ground.b);
+  }
+  geo.setAttribute("color",new T.Float32BufferAttribute(colors,3));
+  return geo;
+}
 const ridgeGeometries=[0,1,2].map(layer=>{
   const vertices=[], colors=[], indices=[], segments=224;
   const ridgeColor=new T.Color([0x152941,0x29435e,0x496077][layer]);
@@ -388,6 +457,11 @@ const skyMaterial=new T.ShaderMaterial({
 export function andeanHorizon(root,mid){
   const dome=new T.Mesh(skyGeometry,skyMaterial);
   dome.position.set(mid,0,mid);dome.renderOrder=-10;root.add(dome);
+  if(terrain){
+    const landscape=new T.Mesh(terrain,strataMaterial);
+    landscape.position.set(mid,0,mid);root.add(landscape);
+    return;
+  }
   for(const geometry of ridgeGeometries){
     const ridge=new T.Mesh(geometry,mountainMaterial);
     ridge.position.set(mid,0,mid);root.add(ridge);

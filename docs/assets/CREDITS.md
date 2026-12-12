@@ -8,6 +8,7 @@ See [Poly Haven's license terms](https://polyhaven.com/license).
 - [Concrete Wall 001](https://polyhaven.com/a/concrete_wall_001)
 - [Asphalt 02](https://polyhaven.com/a/asphalt_02)
 - [Concrete Pavement](https://polyhaven.com/a/concrete_pavement)
+- [Roof Tiles 14](https://polyhaven.com/a/roof_tiles_14)
 - [Sunset Fairway](https://polyhaven.com/a/sunset_fairway)
 - [Street Lamp 01](https://polyhaven.com/a/street_lamp_01), glTF with 1K texture maps
 - [Car Kit 3.1](https://kenney.nl/assets/car-kit) by Kenney: sedan, taxi and van,
@@ -17,10 +18,13 @@ See [Poly Haven's license terms](https://polyhaven.com/license).
 The quadcopters, birds, rooftop equipment and fallback street props are
 generated in code.
 
-Metrópolis andina is an original procedural scene inspired by Salta's
-architecture and the colored hills of Jujuy, including the Purmamarca
-landscape. It does not reproduce a real map or use third-party models,
-textures, or reference images.
+Metrópolis andina uses original procedural architecture and CC0 surface
+textures. Its skyline uses a resampled elevation map centered on Plaza 9 de
+Julio (Salta), from [AWS Open Data Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)
+(Tilezen/Mapzen; SRTM terrain data courtesy of the U.S. Geological Survey;
+[source attribution](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)).
+The elevation map is visually compressed to fit the scene and does not
+determine routes or obstacles.
 
 Salta real uses live Photorealistic 3D Tiles from Google Maps Platform, with
 the unmodified Google Maps attribution logo from the

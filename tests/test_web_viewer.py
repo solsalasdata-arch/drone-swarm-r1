@@ -237,14 +237,15 @@ const docs = process.argv[1];
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
 
 
-def test_google_key_setup_falls_back_without_resetting_the_view(node):
+@pytest.mark.parametrize("provider, status", [("google", "403"), ("ion", "401")])
+def test_google_key_setup_falls_back_without_resetting_the_view(provider, status, node):
     script = """
 const assert = require('node:assert/strict');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const opt = {};
 const els = Object.fromEntries(['view','top','flight-notice','flight-quality','flight-camera',
   'flight-loading','flight-environment','flight-obstacles','flight-google-config','flight-google-status',
-  'flight-google-city','flight-google-key','flight-google-clear'].map(id => [id, {
+  'flight-google-city','flight-google-key','flight-google-clear','flight-google-provider'].map(id => [id, {
     querySelector: () => opt, setAttribute() {},
   }]));
 global.document = { getElementById: id => els[id], addEventListener() {} };
@@ -255,14 +256,19 @@ global.localStorage = {
   removeItem: name => storage.delete(name),
 };
 const loads = [];
+const [provider, status] = process.argv.slice(2);
 global.window = {Vuelo3D: {
   available: () => true, supportsPostprocessing: () => true, useGoogle() {},
   loadEnvironment: async name => loads.push(name),
-  loadGoogle: async key => {loads.push(key); throw Error('Google Maps: HTTP 403');},
+  loadGoogle: async (key,selected) => {
+    assert.equal(selected,provider);
+    loads.push(key); throw Error((provider === 'ion' ? 'Cesium ion' : 'Google Maps') + ': HTTP ' + status);
+  },
 }};
 require(process.argv[1]);
 (async()=>{
   window.Vuelo.enable3D(() => {}, () => true);
+  els['flight-google-provider'].value = provider;
   els.view.value = '3d';
   const env = els['flight-environment'];
   env.value = 'google'; env.onchange();
@@ -274,17 +280,17 @@ require(process.argv[1]);
   els['flight-google-config'].onsubmit({preventDefault(){}});
   await tick();
   assert.deepEqual(loads,['andean','invalid-fixture','andean']);
-  assert.match(els['flight-google-status'].textContent,/403.*Metrópolis andina/);
+  assert.match(els['flight-google-status'].textContent,new RegExp(status + '.*Metrópolis andina'));
   assert.equal(els['flight-google-key'].value,'');
   assert.equal(els.view.value,'3d');
-  assert.equal(storage.size,1);
+  assert.equal([...storage.values()].filter(v => v === 'invalid-fixture').length,1);
   els['flight-google-clear'].onclick();
   await tick();
-  assert.equal(storage.size,0);
+  assert.deepEqual([...storage.values()],[provider]);
   assert.equal(env.value,'andean');
 })().catch(e => {console.error(e);process.exitCode=1;});
 """
-    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js"), provider, status], check=True)
 
 
 def test_andean_city_preserves_grid_and_batches_geometry(node):

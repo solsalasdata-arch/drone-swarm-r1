@@ -59,11 +59,12 @@
   <p id="flight-notice" class="sub" role="status" hidden></p>
   <form id="flight-google-config" class="flight-google-config" hidden aria-label="Configurar Google 3D Tiles">
     <label>Ubicación <select id="flight-google-city"><option value="salta">Salta · Plaza 9 de Julio</option><option value="jujuy">San Salvador de Jujuy</option></select></label>
-    <label>Pegá tu API key de Google Maps Platform (Map Tiles API)
+    <label>Proveedor <select id="flight-google-provider"><option value="ion">Cesium ion (Community gratuito)</option><option value="google">Google Maps Platform</option></select></label>
+    <label>Token de Cesium ion o API key de Google
       <input id="flight-google-key" type="password" autocomplete="off" spellcheck="false">
     </label>
     <button type="submit">Guardar y mostrar</button>
-    <button id="flight-google-clear" type="button">Borrar key</button>
+    <button id="flight-google-clear" type="button">Borrar credencial</button>
   </form>
   <p id="flight-google-status" class="sub" role="status" hidden></p>
   <p id="flight-obstacles" class="sub" hidden>Cables y aves representan obstáculos reales de la simulación: celdas fijas aisladas y obstáculos móviles. El brillo indica proximidad, no una medición del LIDAR. En los paneles neuronales, la política entrenada elige las acciones de los drones.</p>

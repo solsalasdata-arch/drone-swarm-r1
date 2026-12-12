@@ -17,17 +17,19 @@ const mix = (a,b,t) => a+(b-a)*t;
 const noise = (x,z,s=0) => ((x*137+z*67+x*z*17+s*127+s*s*17)%293)/293;
 const flightAltitude=1.91;
 let andean, andeanRequest, google, googleSource;
-async function loadGoogle(key){
+async function loadGoogle(key,provider){
   await loadEnvironment("andean");
   google??=await import("./google-tiles.js");
-  return google.loadGoogleTiles(key);
+  return google.loadGoogleTiles(key,provider);
 }
 function useGoogle(source,city){
   googleSource=source?{source,city}:null;
 }
 function loadEnvironment(name){
   if(name!=="andean")return Promise.resolve();
-  return andeanRequest ??= import("./ciudad-andina.js").then(module=>{andean=module;},error=>{
+  return andeanRequest ??= import("./ciudad-andina.js").then(async module=>{
+    await module.loadAndeanAssets();andean=module;
+  }).catch(error=>{
     andeanRequest=null;throw error;
   });
 }
@@ -477,7 +479,7 @@ function setup(target, canvas){
     if(halfFloat){
       const hdr=results.at(-1);
       v.hdr=hdr;
-      if(!v.environment||v.environment==="urban")setLighting(v,false);
+      if(v.environment!=="google")setLighting(v,v.environment==="andean");
     }
     if(!target.hidden)render(v);
   },()=>{});
@@ -498,8 +500,8 @@ function setLighting(v,dark){
   const {world,ambient,sun}=v;
   world.background=dark?null:v.hdr||skyTexture;
   world.backgroundRotation.y=2.15;world.backgroundBlurriness=.035;
-  world.environment=dark?null:v.hdr||null;
-  world.environmentIntensity=.56;world.environmentRotation.y=2.15;
+  world.environment=v.hdr||null;
+  world.environmentIntensity=dark?.31:.56;world.environmentRotation.y=2.15;
   world.fog.color.setHex(dark?0x334760:0x50414e);
   world.fog.density=dark?.027:.040;
   ambient.color.setHex(dark?0xb5ceff:0xffddc9);
@@ -529,10 +531,8 @@ function configure(v){
   if(level!=="low"&&v.halfFloat){
     const composer=new EffectComposer(renderer);
     composer.addPass(new RenderPass(world,camera));
-    if(level==="high"){
-      const ao=new SSAOPass(world,camera,canvas.width,canvas.height,12);
-      ao.kernelRadius=7;ao.minDistance=.003;ao.maxDistance=.24;composer.addPass(ao);
-    }
+    const ao=new SSAOPass(world,camera,canvas.width,canvas.height,level==="high"?12:6);
+    ao.kernelRadius=level==="high"?7:4;ao.minDistance=.003;ao.maxDistance=.24;composer.addPass(ao);
     composer.addPass(new UnrealBloomPass(new T.Vector2(canvas.width,canvas.height),.18,.27,1.4));
     if(level==="high"){
       v.bokeh=new BokehPass(world,camera,{aperture:.004,maxblur:.004});composer.addPass(v.bokeh);

@@ -258,19 +258,30 @@
     const googleForm=document.getElementById("flight-google-config"), googleStatus=document.getElementById("flight-google-status");
     const googleCity=document.getElementById("flight-google-city"), googleInput=document.getElementById("flight-google-key");
     const googleClear=document.getElementById("flight-google-clear");
-    const keyStorage="vuelo-google-maps-key";
-    let urlKey="", enteredKey="", googleSetup=false, googleLoading=false;
+    const providerInput=document.getElementById("flight-google-provider");
+    const stores={google:"vuelo-google-maps-key",ion:"vuelo-cesium-ion-token"};
+    const providerStorage="vuelo-tiles-provider", urlKeys={}, enteredKeys={};
+    let googleSetup=false, googleLoading=false;
     if(googleForm){
       const url=new URL(location.href);
-      urlKey=url.searchParams.get("gkey")?.trim()??"";
-      if(url.searchParams.has("gkey")){
-        url.searchParams.delete("gkey");
+      const hasCredential=url.searchParams.has("gkey")||url.searchParams.has("iontoken");
+      for(const [provider,param] of [["google","gkey"],["ion","iontoken"]]){
+        urlKeys[provider]=url.searchParams.get(param)?.trim()??"";
+        url.searchParams.delete(param);
+      }
+      if(hasCredential){
         history.replaceState(history.state,"",url);
       }
+      if(providerInput){
+        let saved;
+        try{saved=localStorage.getItem(providerStorage)||(localStorage.getItem(stores.google)?"google":"ion");}catch{}
+        providerInput.value=urlKeys.ion?"ion":urlKeys.google?"google":saved==="google"?"google":"ion";
+      }
     }
-    const getKey=()=>{
-      if(urlKey||enteredKey)return urlKey||enteredKey;
-      try{return localStorage.getItem(keyStorage)??"";}catch{return "";}
+    const getProvider=()=>providerInput?.value==="ion"?"ion":"google";
+    const getKey=(provider=getProvider())=>{
+      if(urlKeys[provider]||enteredKeys[provider])return urlKeys[provider]||enteredKeys[provider];
+      try{return localStorage.getItem(stores[provider])??"";}catch{return "";}
     };
     const setGoogleStatus=message=>{
       googleStatus.textContent=message;googleStatus.hidden=!message;
@@ -356,9 +367,9 @@
     }
     function chooseGoogle(){
       googleSetup=true;
-      const key=getKey();
-      if(!key){googleFallback("Configurá una API key para cargar Google 3D Tiles.");return;}
-      const city=googleCity.value, request=window.Vuelo3D.loadGoogle(key);
+      const provider=getProvider(), key=getKey(provider);
+      if(!key){googleFallback(provider==="ion"?"Configurá un token de Cesium ion.":"Configurá una API key para cargar Google 3D Tiles.");return;}
+      const city=googleCity.value, request=window.Vuelo3D.loadGoogle(key,provider);
       googleLoading=false;
       environmentRequest=request;
       setGoogleStatus("");
@@ -371,8 +382,8 @@
         refresh();
       },error=>{
         if(environmentRequest!==request)return;
-        const http=/^Google Maps: HTTP (\d+)$/.exec(error?.message);
-        googleFallback(http?`Google Maps rechazó la solicitud (HTTP ${http[1]}).`:"No se pudo cargar Google 3D Tiles.");
+        const http=/^(Google Maps|Cesium ion): HTTP (\d+)$/.exec(error?.message);
+        googleFallback(http?`${http[1]} rechazó la solicitud (HTTP ${http[2]}).`:"No se pudo cargar Google 3D Tiles.");
       });
     }
     if(environment)environment.onchange=()=>{
@@ -385,19 +396,22 @@
     if(googleForm){
       googleForm.onsubmit=event=>{
         event.preventDefault();
-        const key=googleInput.value.trim();
+        const key=googleInput.value.trim(), provider=getProvider();
         googleInput.value="";
         if(key){
-          urlKey="";enteredKey=key;
-          try{localStorage.setItem(keyStorage,key);}catch{}
+          delete urlKeys[provider];enteredKeys[provider]=key;
+          try{localStorage.setItem(stores[provider],key);}catch{}
         }
+        try{localStorage.setItem(providerStorage,provider);}catch{}
         environment.value="google";chooseGoogle();
       };
       googleCity.onchange=()=>{if(getKey()){environment.value="google";chooseGoogle();}};
+      if(providerInput)providerInput.onchange=()=>{googleInput.value="";environment.value="google";chooseGoogle();};
       googleClear.onclick=()=>{
-        urlKey="";enteredKey="";googleInput.value="";
-        try{localStorage.removeItem(keyStorage);}catch{}
-        googleFallback("API key borrada.");
+        const provider=getProvider();
+        delete urlKeys[provider];delete enteredKeys[provider];googleInput.value="";
+        try{localStorage.removeItem(stores[provider]);}catch{}
+        googleFallback("Credencial borrada.");
       };
       document.addEventListener("flightgooglefailure",()=>{
         if(environment.value==="google"&&!environmentRequest)googleFallback("No se pudieron mostrar las teselas de Google Maps.");
