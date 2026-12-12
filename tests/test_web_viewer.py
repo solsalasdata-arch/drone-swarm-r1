@@ -293,6 +293,35 @@ require(process.argv[1]);
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js"), provider, status], check=True)
 
 
+def test_valley_relief_starts_beyond_the_orbit_limit(node):
+    script = """
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {pathToFileURL} = require('node:url');
+const docs = process.argv[1];
+(async()=>{
+  const T = await import(pathToFileURL(docs + '/vendor/three.module.min.js'));
+  const source = readFileSync(docs + '/ciudad-andina.js', 'utf8');
+  const terrainCode = source.slice(source.indexOf('export const andeanOrbitRadius'),source.indexOf('const ridgeGeometries'))
+    .replace('export const','const');
+  const [terrain,limit] = new Function('T',terrainCode + '\\nreturn [valleyTerrain,andeanOrbitRadius];')(T);
+  const data = new Uint8ClampedArray([40,0,0,255,40,0,0,255,40,0,0,255,20,0,0,255]);
+  global.document = {createElement: () => ({getContext: () => ({
+    drawImage(){}, getImageData(){return {data};}
+  })})};
+  const p = terrain({width:2,height:2}).attributes.position;
+  let hasRelief = false;
+  for(let i=0;i<p.count;i++){
+    const radius = Math.hypot(p.getX(i),p.getZ(i));
+    if(radius <= limit+2)assert(p.getY(i)<0);
+    else if(p.getY(i)>0)hasRelief=true;
+  }
+  assert(hasRelief);
+})().catch(e => {console.error(e);process.exitCode=1;});
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
+
+
 def test_andean_city_preserves_grid_and_batches_geometry(node):
     script = """
 const assert = require('node:assert/strict');

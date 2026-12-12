@@ -355,6 +355,7 @@ export function andeanCity(root,scene,pad,{overlay=false}={}){
 
 const mountainMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,dithering:true});
 const strataMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,dithering:true,fog:false});
+export const andeanOrbitRadius=37;
 function valleyTerrain(image){
   const canvas=document.createElement("canvas");
   canvas.width=image.width;canvas.height=image.height;
@@ -369,7 +370,7 @@ function valleyTerrain(image){
   for(let i=0;i<p.count;i++){
     const x=i%(resolution+1),z=Math.floor(i/(resolution+1)),r=Math.hypot(p.getX(i),p.getZ(i));
     const h=sample(Math.round(x/resolution*(image.width-1)),Math.round(z/resolution*(image.height-1)))-center;
-    const apron=T.MathUtils.smoothstep(r,21,43);
+    const apron=T.MathUtils.smoothstep(r,andeanOrbitRadius+3,andeanOrbitRadius+9);
     p.setY(i,-.18+apron*h/84);
     ground.set(0x39434a).lerp(haze,T.MathUtils.clamp(.19+r/130-h/5300,.12,.88));
     colors.push(ground.r,ground.g,ground.b);

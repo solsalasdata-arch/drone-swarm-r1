@@ -467,7 +467,7 @@ function setup(target, canvas){
   world.background=skyTexture;
   const camera=new T.PerspectiveCamera(50,canvas.width/canvas.height,.1,120);
   const controls=new OrbitControls(camera,target);
-  controls.maxPolarAngle=Math.PI*.48;controls.minDistance=2;controls.maxDistance=75;
+  controls.maxPolarAngle=Math.PI*.48;controls.minDistance=2;
   const city=new T.Group(), airborne=new T.Group();world.add(city,airborne);
   const ambient=new T.HemisphereLight(0xffddc9,0x867d93,1.15);world.add(ambient);
   const sun=new T.DirectionalLight(0xffc48f,2.0);
@@ -677,6 +677,8 @@ function updateCamera(v,now,landed){
   v.mode=mode;controls.enabled=mode==="orbit"||mode==="top"||(mode==="aerial"&&!lowAerial);
   if(changed){
     const look=cameraLooks[mode];
+    controls.enablePan=v.environment!=="andean";
+    controls.maxDistance=controls.enablePan?75:andean.andeanOrbitRadius;
     camera.fov=look.fov;camera.near=look.near;camera.far=v.environment==="urban"?120:180;camera.updateProjectionMatrix();
     v.renderer.toneMapping=v.google?T.NoToneMapping:look.toneMapping;v.renderer.toneMappingExposure=look.exposure;
     v.world.backgroundIntensity=look.sky;
