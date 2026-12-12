@@ -109,7 +109,7 @@ def test_chase_excludes_a_landing_drone_only_after_touchdown(node):
     script = """
 const assert = require('node:assert/strict');
 const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
-const drawCode = source.slice(source.indexOf('function drawFrame('), source.indexOf('function show2D('));
+const drawCode = source.slice(source.indexOf('function sameCells('), source.indexOf('function show2D('));
 let landed;
 const drawFrame = new Function('configure','streetModels','updateCamera','environmentSetting','localCity',
   drawCode + '\\nreturn drawFrame;')(() => {}, undefined, (_view,_now,flags) => { landed = flags; }, () => 'urban', () => false);
@@ -328,6 +328,39 @@ const docs = process.argv[1];
 })().catch(e => {console.error(e);process.exitCode=1;});
 """
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
+
+
+def test_salta_city_reuses_geometry_on_simulator_reset(node):
+    script = r"""
+const assert = require('node:assert/strict');
+const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const code = source.slice(source.indexOf('function sameCells('), source.indexOf('function drawFrame('));
+const models = new Map(), calls = [];
+const updateScene = new Function('localCity','andeanModels','rebuild','rebuildSaltaPads','rebuildAirborne',
+  code + '\nreturn updateScene;')(() => true, models, () => calls.push('city'),
+  () => calls.push('pads'), () => calls.push('airborne'));
+const scene = {size:12, static:[[0,1],[1,1]], goals:[[10,9]]};
+const view = {size:12, blocks:structuredClone(scene.static), goals:structuredClone(scene.goals),
+  environment:'salta', level:'high', andeanLow:false, andeanModels:models,
+  drones:[{}], birds:[{}], renderer:{shadowMap:{}}};
+const frame = {p:[[0,0]], d:[[4,2]]};
+updateScene(view, scene, frame, [], 'salta');
+assert.deepEqual(calls.splice(0), ['airborne']);
+assert.equal(view.renderer.shadowMap.needsUpdate, true);
+updateScene(view, scene, frame, [], 'salta');
+assert.deepEqual(calls.splice(0), []);
+updateScene(view, {...scene,goals:[[11,9]]}, frame, [], 'salta');
+assert.deepEqual(calls.splice(0), ['pads','airborne']);
+updateScene(view, scene, {...frame,d:[]}, [], 'salta');
+assert.deepEqual(calls.splice(0), ['pads','airborne']);
+updateScene(view, {...scene,size:13}, frame, [], 'salta');
+assert.deepEqual(calls.splice(0), ['city']);
+updateScene(view, {...scene,static:[[0,1],[1,2]]}, frame, [], 'salta');
+assert.deepEqual(calls.splice(0), ['city']);
+updateScene(view, scene, frame, [], 'andean');
+assert.deepEqual(calls.splice(0), ['city']);
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo3d.js")], check=True)
 
 
 def test_salta_building_footprints_stay_outside_flight_area(node):

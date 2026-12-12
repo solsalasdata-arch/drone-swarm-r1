@@ -780,13 +780,7 @@ function updateCamera(v,now,landed){
   }
   if(v.film)v.film.uniforms.time.value=Math.floor(now/45)%100;
 }
-function rebuild(v,scene,frame,colors,environment){
-  v.city.traverse(o=>{
-    if(o.isInstancedMesh)o.dispose();
-    if(o.userData.saltaGeometry)o.geometry.dispose();
-    if(o.isLine){o.geometry.dispose();o.material.dispose();}
-    if(o.isMesh&&!o.isInstancedMesh&&o.material.emissiveIntensity===1.5)o.material.dispose();
-  });
+function rebuildAirborne(v,frame,colors,dark,models){
   for(const d of v.drones||[]){
     d.shell.dispose();d.silhouette.dispose();d.marker.material.dispose();
     d.lidar.children[0].geometry.dispose();d.lidar.children[0].material.dispose();
@@ -794,8 +788,35 @@ function rebuild(v,scene,frame,colors,environment){
     d.estimate.material.dispose();d.estimateLink.geometry.dispose();d.estimateLink.material.dispose();
   }
   for(const {mixer} of v.birds||[])mixer?.stopAllAction();
+  v.airborne.clear();
+  v.cables=v.cablePositions.map(({position})=>{
+    const ring=proximityRing(v.airborne,.42);
+    ring.position.set(position[0],.09,position[2]);return ring;
+  });
+  v.drones=frame.p.map((_,i)=>drone(v.airborne,colors[i%colors.length],dark,models?.get("quad-rotor-recon-drone:1")));
+  v.birds=frame.d.map(()=>{
+    const visual=bird(v.airborne,models?.get("hooded-crow:1"));
+    if(dark)visual.ring=proximityRing(visual.model,.32),visual.ring.position.y=-.09;
+    return visual;
+  });
+}
+function rebuildSaltaPads(v,goals,colors){
+  if(!v.saltaPads){v.saltaPads=new T.Group();v.city.add(v.saltaPads);}
+  v.saltaPads.traverse(o=>{
+    if(o.isMesh&&o.material.emissiveIntensity===1.5)o.material.dispose();
+  });
+  v.saltaPads.clear();
+  goals.forEach(([x,y],i)=>landingPad(v.saltaPads,x,v.size-1-y,colors[i%colors.length]));
+}
+function rebuild(v,scene,frame,colors,environment){
+  v.city.traverse(o=>{
+    if(o.isInstancedMesh)o.dispose();
+    if(o.userData.saltaGeometry)o.geometry.dispose();
+    if(o.isLine){o.geometry.dispose();o.material.dispose();}
+    if(o.isMesh&&!o.isInstancedMesh&&o.material.emissiveIntensity===1.5)o.material.dispose();
+  });
   if(v.reflection){v.reflection.dispose();v.reflection=null;}
-  v.city.clear();v.airborne.clear();
+  v.city.clear();v.saltaPads=null;
   v.blocks=scene.static;v.goals=scene.goals;v.size=scene.size;
   const n=v.size,mid=(n-1)/2;
   const occupied=new Set(scene.static.map(([x,y])=>x+":"+y));
@@ -819,17 +840,16 @@ function rebuild(v,scene,frame,colors,environment){
         ()=>document.dispatchEvent(new Event("flightgoogleready")));
     }
   }
+  const pad=environment==="salta"?()=>{}:(parent,x,z,i)=>landingPad(parent,x,z,colors[i%colors.length]);
   const {traffic,water,buildings,cables=[]}=dark
-    ? andean.andeanCity(v.city,scene,(parent,x,z,i)=>landingPad(parent,x,z,colors[i%colors.length]),
+    ? andean.andeanCity(v.city,scene,pad,
       {overlay,models,low:v.level==="low",district:environment==="salta"?salta:null})
     : cityBlock(v.city,scene,colors,v.level!=="low");
+  if(environment==="salta")rebuildSaltaPads(v,scene.goals,colors);
   if(localCity(environment))andean.andeanHorizon(v.city,mid,environment==="salta");
   else if(!overlay)batchCity(v.city.children[0]);
   v.traffic=traffic;v.buildings=buildings;v.streetModels=streetModels;
-  v.cables=cables.map(({position})=>{
-    const ring=proximityRing(v.airborne,.42);
-    ring.position.set(position[0],.09,position[2]);return ring;
-  });
+  v.cablePositions=cables;
   v.usesLampModels=v.level!=="low";
   v.andeanModels=models;v.andeanLow=v.level==="low";
   if(water.length&&v.halfFloat){
@@ -846,12 +866,7 @@ function rebuild(v,scene,frame,colors,environment){
     mirror.position.set(x,.004,z);mirror.scale.set(.15,.26,1);mirror.rotation.x=-Math.PI/2;
     mirror.visible=v.level==="high";v.city.add(mirror);v.reflection=mirror;
   }
-  v.drones=frame.p.map((_,i)=>drone(v.airborne,colors[i%colors.length],dark,models?.get("quad-rotor-recon-drone:1")));
-  v.birds=frame.d.map(()=>{
-    const visual=bird(v.airborne,models?.get("hooded-crow:1"));
-    if(dark)visual.ring=proximityRing(visual.model,.32),visual.ring.position.y=-.09;
-    return visual;
-  });
+  rebuildAirborne(v,frame,colors,dark,models);
   v.sun.position.set(-n*.65,n*.88,n*.10);v.sun.target.position.set(mid,0,mid);
   Object.assign(v.sun.shadow.camera,{left:-n,right:n,top:n,bottom:-n,far:n*4});
   v.sun.shadow.camera.updateProjectionMatrix();
@@ -893,14 +908,32 @@ function draw(canvas,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
     v.updating=false;
   }
 }
-function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,length){
-  configure(v);
-  const environment=environmentSetting();
-  if(v.size!==scene.size||v.blocks!==scene.static||v.goals!==scene.goals||v.environment!==environment||
+function sameCells(a,b){
+  return a===b||a?.length===b.length&&a.every(([x,y],i)=>x===b[i][0]&&y===b[i][1]);
+}
+function updateScene(v,scene,frame,colors,environment){
+  const salta=environment==="salta";
+  if(v.size!==scene.size||v.environment!==environment||
+    (salta?!sameCells(v.blocks,scene.static):v.blocks!==scene.static||v.goals!==scene.goals)||
     (environment==="google"&&v.googleConfig!==googleSource)||
     (localCity(environment)&&(v.andeanModels!==andeanModels||v.andeanLow!==(v.level==="low")))||
     (environment==="urban"&&(v.streetModels!==streetModels||
-      (streetModels?.[3]&&v.usesLampModels!==(v.level!=="low")))))rebuild(v,scene,frame,colors,environment);
+      (streetModels?.[3]&&v.usesLampModels!==(v.level!=="low"))))){
+    rebuild(v,scene,frame,colors,environment);
+  }else if(salta){
+    if(!sameCells(v.goals,scene.goals))rebuildSaltaPads(v,scene.goals,colors);
+    if(v.blocks!==scene.static||v.goals!==scene.goals||
+      v.drones.length!==frame.p.length||v.birds.length!==frame.d.length){
+      rebuildAirborne(v,frame,colors,true,v.andeanModels);
+      v.renderer.shadowMap.needsUpdate=true;
+    }
+    v.blocks=scene.static;v.goals=scene.goals;
+  }
+}
+function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,length){
+  configure(v);
+  const environment=environmentSetting();
+  updateScene(v,scene,frame,colors,environment);
   const u=fraction*fraction*(3-2*fraction), n=v.size;
   const xz=(a,b)=>[mix(a[0],b[0],u),n-1-mix(a[1],b[1],u)];
   v.drones.forEach((d,i)=>{
