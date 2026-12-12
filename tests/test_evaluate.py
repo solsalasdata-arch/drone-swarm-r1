@@ -68,6 +68,21 @@ def test_pairing_and_holm_for_constant_differences():
         evaluate.statistics(pd.concat([df, df.iloc[:1]]))
 
 
+def test_one_seed_does_not_report_continuous_effect_significance():
+    df = pd.DataFrame([
+        {"escenario": "dinamico", "metodo": method, "semilla_episodio": 10000,
+         "exito": 1, "colisiones": 0, "tiempo_mision": duration}
+        for method, duration in [("ppo", 7), ("astar", 10)]
+    ])
+    row = evaluate.statistics(df).iloc[0]
+    assert row.pares == 1
+    assert row["tiempo_mision_cambio_%"] == -30
+    for column in ("tiempo_mision_p_pareada", "tiempo_mision_p_pareada_holm",
+                   "tiempo_mision_delta_ic95_inf", "tiempo_mision_delta_ic95_sup",
+                   "colisiones_cambio_%", "colisiones_30_pct_p"):
+        assert pd.isna(row[column])
+
+
 def test_evaluation_csv_keeps_small_p_values(tmp_path, monkeypatch):
     out = tmp_path / "run"
     monkeypatch.setattr("sys.argv", ["evaluate.py", "--episodes", "22", "--scenarios", "dinamico",

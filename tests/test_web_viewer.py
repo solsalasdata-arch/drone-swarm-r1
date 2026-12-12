@@ -198,6 +198,37 @@ queueMicrotask(() => {
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
 
 
+def test_environment_retry_clears_only_the_environment_error(node):
+    script = r"""
+const assert=require('node:assert/strict');
+const elements={view:{value:'flight'},top:{},'flight-quality':{querySelector:()=>({})},
+  'flight-environment':{value:'hybrid'},'flight-lighting':{},'flight-lighting-control':{},
+  'flight-loading':{},'flight-notice':{hidden:true}};
+global.document={getElementById:id=>elements[id],addEventListener(){}};
+global.location={protocol:'http:'};
+let attempt=0;
+global.window={Vuelo3D:{available:()=>true,supportsPostprocessing:()=>true,
+  loadEnvironment(){return attempt++?Promise.resolve():Promise.reject(new Error('fixture'));}}};
+require(process.argv[1]);
+(async()=>{
+  window.Vuelo.enable3D(()=>{},()=>true);
+  const env=elements['flight-environment'], notice=elements['flight-notice'];
+  elements.view.value='3d';
+  env.onchange();
+  await Promise.resolve();
+  assert.equal(notice.hidden,false);
+  env.value='hybrid';
+  env.onchange();
+  assert.equal(elements['flight-lighting'].disabled,true);
+  await Promise.resolve();
+  assert.equal(notice.hidden,true);
+  assert.equal(elements['flight-lighting-control'].hidden,false);
+  assert.equal(elements['flight-lighting'].disabled,false);
+})().catch(error=>{console.error(error);process.exitCode=1;});
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
+
+
 def test_google_tiles_recenter_without_recreating_the_renderer(node):
     script = """
 const assert = require('node:assert/strict');
@@ -363,6 +394,30 @@ assert.deepEqual(calls.splice(0), ['city']);
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo3d.js")], check=True)
 
 
+def test_salta_decorative_wires_clear_the_flight_band(node):
+    script = r"""
+const assert = require('node:assert/strict');
+const source = require('node:fs').readFileSync(process.argv[1], 'utf8');
+const {saltaStreetWires, wirePoint} = new Function(
+  source.slice(source.indexOf('export function saltaStreetWires'), source.indexOf('export function andeanCity')).replaceAll('export ', '')+
+  '\nreturn {saltaStreetWires,wirePoint};')();
+for (const n of [8,12,16,24]) {
+  const wires=saltaStreetWires(n);
+  assert(wires.length>8);
+  assert(wires.some(({from,to})=>Math.hypot(to[0]-from[0],to[2]-from[2])>=n));
+  for (const wire of wires) {
+    const sag=wirePoint(wire,.5)[1];
+    assert(sag<(wire.from[1]+wire.to[1])/2);
+    for (let i=0;i<=100;i++) {
+      const [x,y,z]=wirePoint(wire,i/100);
+      if(x>=-.51&&x<=n-.49&&z>=-.51&&z<=n-.49)assert(y>=2.05);
+    }
+  }
+}
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "ciudad-andina.js")], check=True)
+
+
 def test_salta_building_footprints_stay_outside_flight_area(node):
     script = r"""
 const assert = require('node:assert/strict');
@@ -450,19 +505,22 @@ const docs = process.argv[1];
   const {buildings,cables} = andeanCity(root,scene,(_,x,z,i) => pads.push([x,z,i]));
   assert.equal(JSON.stringify(scene), original);
   assert.deepEqual(pads, [[2,4,0],[8,3,1]]);
-  assert.equal(buildings.length, 2);
+  assert.equal(buildings.length, 2+4*scene.size);
   assert.deepEqual(cables,[{cell:[4,6],position:[4,1.91,3]}]);
-  buildings.forEach(({bounds},i) => {
+  buildings.slice(0,2).forEach(({bounds},i) => {
     const [x,y] = scene.static[i], z = scene.size-1-y;
     assert(bounds.min.x >= x-.5 && bounds.max.x <= x+.5);
     assert(bounds.min.z >= z-.5 && bounds.max.z <= z+.5);
+    assert.equal(bounds.max.x-bounds.min.x,1);
+    assert(bounds.max.y>=8*.19&&bounds.max.y<=25*.19+.071);
   });
-  assert(root.children.every(mesh => mesh.isInstancedMesh));
+  assert(root.children.every(mesh => mesh.isInstancedMesh||mesh.userData.saltaGeometry));
+  assert(buildings.slice(2).every(({bounds})=>bounds.max.y>=8*.19));
   assert(root.children.some(mesh => mesh.count > 100));
-  const ray = new T.Raycaster(new T.Vector3(2,4,6),new T.Vector3(0,-1,0));
-  assert.equal(ray.intersectObjects(buildings[0].meshes).length,0);
-  ray.ray.origin.z -= .40;
+  const ray = new T.Raycaster(new T.Vector3(2,6,6),new T.Vector3(0,-1,0));
   assert(ray.intersectObjects(buildings[0].meshes).length > 0);
+  ray.ray.origin.z -= .51;
+  assert.equal(ray.intersectObjects(buildings[0].meshes).length,0);
   const litBatches = root.children.filter(mesh => mesh.material.emissiveIntensity > 1);
   assert(litBatches.length >= 3);
   const realGeometry = new T.BoxGeometry(12,9,7);
@@ -474,11 +532,25 @@ const docs = process.argv[1];
   )});
   assert(modelCity.children.some(mesh=>mesh.geometry===realGeometry&&mesh.isInstancedMesh));
   assert.deepEqual(modelResult.cables,cables);
-  for(const [i,{bounds}] of modelResult.buildings.entries()){
+  for(const [i,{bounds}] of modelResult.buildings.slice(0,2).entries()){
     const [x,y]=scene.static[i], z=scene.size-1-y;
     assert(bounds.min.x>=x-.5&&bounds.max.x<=x+.5);
     assert(bounds.min.z>=z-.5&&bounds.max.z<=z+.5);
   }
+  const hybridCity = new T.Group();
+  const originalMaterial = realPart.mat;
+  const atlas = new T.Texture();
+  originalMaterial.map = atlas;
+  const hybrid = andeanCity(hybridCity,scene,()=>{},{hybrid:true,district(){},models:new Map(
+    ['apartment-block:1','adobe-house:1'].map(key=>[key,realAsset])
+  )});
+  const hybridParts = hybridCity.children.filter(mesh=>mesh.geometry===realGeometry);
+  assert(hybridParts.length>0&&hybridParts.every(mesh=>mesh.material!==originalMaterial));
+  assert.equal(originalMaterial.map,atlas);
+  const wire = hybridCity.children.find(mesh=>mesh.userData.saltaGeometry);
+  assert(wire?.geometry.index.count>12_000);
+  assert(hybrid.buildings.some(({bounds})=>bounds.min.z<-.5));
+  assert(hybrid.buildings.slice(0,2).every(({bounds})=>bounds.max.y>=4/3&&bounds.max.y<=8/3+.08));
   const batches = root.children.length;
   andeanHorizon(root,4.5);
   assert.equal(root.children.length,batches+5);
@@ -542,8 +614,8 @@ const docs = process.argv[1];
   const T = await import(pathToFileURL(docs + '/vendor/three.module.min.js'));
   const source = readFileSync(docs + '/vuelo3d.js', 'utf8');
   const cameraCode = source.slice(source.indexOf('const cameraSetting'), source.indexOf('function rebuild'));
-  const {updateCamera: update, clearChase} = new Function('T', 'cameraLooks', 'document', 'mix', 'reducedMotion','localCity','mappedCity',
-    cameraCode + '\nreturn {updateCamera,clearChase};')(T, {chase: {fov: 58, near: .1}},
+  const {updateCamera: update, clearChase, chaseBlocked} = new Function('T', 'cameraLooks', 'document', 'mix', 'reducedMotion','localCity','mappedCity',
+    cameraCode + '\nreturn {updateCamera,clearChase,chaseBlocked};')(T, {chase: {fov: 58, near: .1}},
       {getElementById: () => ({value: 'chase'})}, (a,b,t) => a+(b-a)*t, {matches: false},()=>false,()=>false);
   const points = [[0, 1.9, 0], [10, 2, 9], [0, 1.9, 10], [10, 2, 0]];
   const drones = points.map(() => ({
@@ -608,6 +680,14 @@ const docs = process.argv[1];
     drones.forEach(({model},i) => model.position.set(5+i*.25, 1.9, 5));
     const bounds = new T.Box3().setFromPoints(drones.map(d => d.model.position)).expandByScalar(.48);
     const target = bounds.getCenter(new T.Vector3());
+    const oppositeEnds = [[0,1.34,1],[11,1.34,1],[0,1.34,10],[11,1.34,10]];
+    drones.forEach(({model},i) => {model.position.set(...oppositeEnds[i]);model.rotation.y=Math.PI;});
+    view.buildings = ring;
+    update(view, 1250, [0,0,0,0]);
+    assert(camera.position.x>=-.43&&camera.position.x<=11.43&&
+           camera.position.z>=-.43&&camera.position.z<=11.43, camera.position.toArray());
+    assert(!chaseBlocked(camera.position,drones,ring,.15));
+    drones.forEach(({model},i) => model.position.set(5+i*.25, 1.9, 5));
     camera.position.copy(target).add(new T.Vector3(0,1,4));
     clearChase(camera.position,target,bounds,camera,drones,ring,0);
     const offset = camera.position.clone().sub(target);
