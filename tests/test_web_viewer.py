@@ -214,16 +214,18 @@ const docs = process.argv[1];
   }
   class Draco {setDecoderPath(){return this;}}
   class Gltf {setDRACOLoader(){return this;}}
-  global.document = {createElement: () => ({append(){},remove(){}})};
+  global.document = {createElement: () => ({children:[], append(...items){this.children.push(...items);},remove(){}})};
   global.cancelAnimationFrame = () => {};
   const code = readFileSync(docs + '/google-tiles.js', 'utf8')
     .replace(/^import .*;$/gm, '').replaceAll('export ', '').replaceAll('import.meta.url', JSON.stringify('http://localhost/google-tiles.js'));
   const googleView = new Function('T','TilesRenderer','WGS84_ELLIPSOID','DRACOLoader','GLTFLoader',
     code + '\\nreturn googleView;')(T,TilesRenderer,ellipsoid,Draco,Gltf);
-  const view = {world:new T.Scene(), camera:new T.PerspectiveCamera(), target:{after(){}}, size:10};
+  let attribution;
+  const view = {world:new T.Scene(), camera:new T.PerspectiveCamera(), target:{after(node){attribution=node;}}, size:10};
   const tiles = googleView({}, 'salta', view, () => {}, () => {});
   const group = view.world.children[0];
   try {
+    assert.deepEqual(attribution.children.map(node=>node.alt).filter(Boolean),['Google Maps']);
     for(const size of [10,16]){
       view.size = size;
       tiles.update();
@@ -232,19 +234,26 @@ const docs = process.argv[1];
       assert(origin.clone().applyMatrix4(group.matrixWorld).distanceTo(new T.Vector3(mid,-.9,mid)) < 1e-9);
     }
   } finally {tiles.dispose();}
+  const ionTiles = googleView({provider:'ion'}, 'salta', view, () => {}, () => {});
+  try {
+    const logos = attribution.children.filter(node=>node.alt);
+    assert.deepEqual(logos.map(node=>node.alt),['Google Maps','Cesium ion']);
+    assert.match(logos[1].src,/^https:\\/\\/cesium\\.com\\/logo-kit\\//);
+  } finally {ionTiles.dispose();}
 })().catch(e => {console.error(e);process.exitCode=1;});
 """
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
 
 
-def test_google_key_setup_falls_back_without_resetting_the_view(node):
+@pytest.mark.parametrize("provider, status", [("google", "403"), ("ion", "401")])
+def test_google_key_setup_falls_back_without_resetting_the_view(provider, status, node):
     script = """
 const assert = require('node:assert/strict');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const opt = {};
 const els = Object.fromEntries(['view','top','flight-notice','flight-quality','flight-camera',
   'flight-loading','flight-environment','flight-obstacles','flight-google-config','flight-google-status',
-  'flight-google-city','flight-google-key','flight-google-clear'].map(id => [id, {
+  'flight-google-city','flight-google-key','flight-google-clear','flight-google-provider'].map(id => [id, {
     querySelector: () => opt, setAttribute() {},
   }]));
 global.document = { getElementById: id => els[id], addEventListener() {} };
@@ -255,14 +264,19 @@ global.localStorage = {
   removeItem: name => storage.delete(name),
 };
 const loads = [];
+const [provider, status] = process.argv.slice(2);
 global.window = {Vuelo3D: {
   available: () => true, supportsPostprocessing: () => true, useGoogle() {},
   loadEnvironment: async name => loads.push(name),
-  loadGoogle: async key => {loads.push(key); throw Error('Google Maps: HTTP 403');},
+  loadGoogle: async (key,selected) => {
+    assert.equal(selected,provider);
+    loads.push(key); throw Error((provider === 'ion' ? 'Cesium ion' : 'Google Maps') + ': HTTP ' + status);
+  },
 }};
 require(process.argv[1]);
 (async()=>{
   window.Vuelo.enable3D(() => {}, () => true);
+  els['flight-google-provider'].value = provider;
   els.view.value = '3d';
   const env = els['flight-environment'];
   env.value = 'google'; env.onchange();
@@ -274,17 +288,46 @@ require(process.argv[1]);
   els['flight-google-config'].onsubmit({preventDefault(){}});
   await tick();
   assert.deepEqual(loads,['andean','invalid-fixture','andean']);
-  assert.match(els['flight-google-status'].textContent,/403.*Metrópolis andina/);
+  assert.match(els['flight-google-status'].textContent,new RegExp(status + '.*Metrópolis andina'));
   assert.equal(els['flight-google-key'].value,'');
   assert.equal(els.view.value,'3d');
-  assert.equal(storage.size,1);
+  assert.equal([...storage.values()].filter(v => v === 'invalid-fixture').length,1);
   els['flight-google-clear'].onclick();
   await tick();
-  assert.equal(storage.size,0);
+  assert.deepEqual([...storage.values()],[provider]);
   assert.equal(env.value,'andean');
 })().catch(e => {console.error(e);process.exitCode=1;});
 """
-    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js")], check=True)
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs", "vuelo.js"), provider, status], check=True)
+
+
+def test_valley_relief_starts_beyond_the_orbit_limit(node):
+    script = """
+const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
+const {pathToFileURL} = require('node:url');
+const docs = process.argv[1];
+(async()=>{
+  const T = await import(pathToFileURL(docs + '/vendor/three.module.min.js'));
+  const source = readFileSync(docs + '/ciudad-andina.js', 'utf8');
+  const terrainCode = source.slice(source.indexOf('export const andeanOrbitRadius'),source.indexOf('const ridgeGeometries'))
+    .replace('export const','const');
+  const [terrain,limit] = new Function('T',terrainCode + '\\nreturn [valleyTerrain,andeanOrbitRadius];')(T);
+  const data = new Uint8ClampedArray([40,0,0,255,40,0,0,255,40,0,0,255,20,0,0,255]);
+  global.document = {createElement: () => ({getContext: () => ({
+    drawImage(){}, getImageData(){return {data};}
+  })})};
+  const p = terrain({width:2,height:2}).attributes.position;
+  let hasRelief = false;
+  for(let i=0;i<p.count;i++){
+    const radius = Math.hypot(p.getX(i),p.getZ(i));
+    if(radius <= limit+2)assert(p.getY(i)<0);
+    else if(p.getY(i)>0)hasRelief=true;
+  }
+  assert(hasRelief);
+})().catch(e => {console.error(e);process.exitCode=1;});
+"""
+    subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)
 
 
 def test_andean_city_preserves_grid_and_batches_geometry(node):

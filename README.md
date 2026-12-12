@@ -66,9 +66,13 @@ Se requiere Python 3.10+. La paridad con JavaScript requiere Node.js en PATH (CI
 
 ### Salta real (Google 3D Tiles)
 
+**Opción gratuita para uso personal y no comercial:** creá una cuenta [Cesium ion Community](https://cesium.com/platform/cesium-ion/pricing/). En [Asset Depot](https://ion.cesium.com/assetdepot/) agregá **Google Photorealistic 3D Tiles** (activo 2275207), y en [Access Tokens](https://ion.cesium.com/tokens/) creá un token con permiso `assets:read` limitado a ese activo y a las URLs de la demo. En el visor elegí **Cesium ion (Community gratuito)** y pegá el token. Community incluye **1.000 teselas raíz por mes**; no es un plan de producción comercial. Para pruebas también se acepta `?iontoken=TU_TOKEN`; preferí el formulario para evitar que el token aparezca en registros de URL.
+
+**Opción directa con Google Maps Platform:**
+
 1. En [Google Cloud Console](https://console.cloud.google.com/apis/library/tile.googleapis.com), habilitá **Map Tiles API** en un proyecto con facturación activa. Las solicitudes están sujetas a [cuotas y cargos de Google](https://developers.google.com/maps/documentation/tile/usage-and-billing).
 2. Creá una clave de navegador y restringila a **Map Tiles API** y a los referentes HTTP permitidos (por ejemplo, `http://localhost:8000/*` para pruebas y el origen exacto de despliegue). El navegador envía la clave a Google; no uses una clave de servidor ni la subas al repositorio.
-3. Serví `docs/` por HTTP, elegí **Vuelo 3D → Salta real (Google 3D Tiles)** y pegá la clave en el formulario. Podés cambiar la ubicación a **San Salvador de Jujuy**. **Borrar key** elimina la clave guardada en ese navegador. Para pruebas locales también se acepta `?gkey=TU_CLAVE`; se lee antes que el valor guardado y se retira de la barra al cargar, pero la URL inicial puede quedar en registros del servidor. Preferí el formulario.
+3. Serví `docs/` por HTTP, elegí **Vuelo 3D → Salta real (Google 3D Tiles) → Google Maps Platform** y pegá la clave en el formulario. Con cualquiera de los dos proveedores podés cambiar la ubicación a **San Salvador de Jujuy**. **Borrar credencial** elimina la credencial del proveedor seleccionado en ese navegador. Para pruebas locales también se acepta `?gkey=TU_CLAVE`; se lee antes que el valor guardado y se retira de la barra al cargar, pero la URL inicial puede quedar en registros del servidor. Preferí el formulario.
 
 Sin clave o si Google no entrega las teselas, el visor vuelve a **Metrópolis andina**. La fotogrametría se usa solo como fondo visual; no determina obstáculos, acciones, perfiles de vuelo ni rutas. La escala y la altura son aproximadas y no sirven para navegación real.
 

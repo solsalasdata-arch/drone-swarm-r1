@@ -4,6 +4,7 @@ import { DRACOLoader } from "./vendor/loaders/DRACOLoader.js";
 import { GLTFLoader } from "./vendor/loaders/GLTFLoader.js";
 
 const rootURL="https://tile.googleapis.com/v1/3dtiles/root.json";
+const ionEndpoint="https://api.cesium.com/v1/assets/2275207/endpoint";
 const cities={salta:[-24.7883,-65.4106,1220],jujuy:[-24.1858,-65.2995,1275]};
 const metersPerCell=18;
 const decoder=new DRACOLoader().setDecoderPath(new URL("./vendor/libs/draco/gltf/",import.meta.url).href);
@@ -18,7 +19,19 @@ async function request(url,key,session,signal){
   return response;
 }
 
-export async function loadGoogleTiles(key){
+export async function loadGoogleTiles(credential,provider="google"){
+  let key=credential;
+  if(provider==="ion"){
+    const response=await fetch(ionEndpoint,{
+      headers:{Authorization:"Bearer "+credential},signal:AbortSignal.timeout(12000)
+    });
+    if(!response.ok)throw new Error("Cesium ion: HTTP "+response.status);
+    const endpoint=await response.json();
+    const url=new URL(endpoint.options?.url);
+    if(url.origin!==new URL(rootURL).origin||url.pathname!==new URL(rootURL).pathname||!url.searchParams.has("key"))
+      throw new Error("Cesium ion no devolvió el endpoint de Google Maps");
+    key=url.searchParams.get("key");
+  }
   const root=await (await request(rootURL,key,null,AbortSignal.timeout(12000))).json();
   if(!root.root)throw new Error("Google Maps no devolvió un mapa válido");
   const stack=[root.root];
@@ -28,7 +41,7 @@ export async function loadGoogleTiles(key){
     if(tile.content?.uri)session=new URL(tile.content.uri,rootURL).searchParams.get("session");
     stack.push(...(tile.children??[]));
   }
-  return {root,key,session};
+  return {root,key,session,provider};
 }
 
 export function googleView(source,city,view,onFailure,onReady){
@@ -60,14 +73,22 @@ export function googleView(source,city,view,onFailure,onReady){
   const logo=document.createElement("img"), credits=document.createElement("span");
   logo.src=new URL("./assets/GoogleMaps_Logo_WithLightOutline_2x.png",import.meta.url).href;
   logo.alt="Google Maps";
-  attribution.append(logo,credits);target.after(attribution);
+  attribution.append(logo);
+  if(source.provider==="ion"){
+    const ion=document.createElement("img");
+    ion.src="https://cesium.com/logo-kit/cesium-ion/Cesium_ion_light_color.svg";
+    ion.alt="Cesium ion";
+    attribution.append(ion);
+  }
+  attribution.append(credits);target.after(attribution);
   const copyrights=new Map();
   let firstTile=false,disposed=false,redraw=0;
   const timeout=setTimeout(()=>!firstTile&&onFailure(),20000);
   tiles.addEventListener("tile-visibility-change",({tile,visible})=>{
     if(visible)copyrights.set(tile,tile.engineData.metadata?.asset?.copyright??"");
     else copyrights.delete(tile);
-    credits.textContent=[...new Set([...copyrights.values()].flatMap(s=>s.split(";")).map(s=>s.trim()).filter(Boolean))].join(" · ");
+    const sources=[...copyrights.values()].flatMap(s=>s.split(";")).map(s=>s.trim()).filter(Boolean);
+    credits.textContent=[...new Set(sources)].join(" · ");
     attribution.hidden=target.hidden||!copyrights.size;
     if(visible&&!firstTile){firstTile=true;clearTimeout(timeout);queueMicrotask(()=>{if(!disposed)onReady();});}
   });
