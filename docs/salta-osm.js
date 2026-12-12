@@ -9,11 +9,18 @@ const variation=(a,b=0)=>{const v=Math.sin(a*79.31+b*47.69)*49123.19;return v-Ma
 const distance=([x,z])=>Math.hypot(x,z);
 const materials=new WeakMap();
 
-export async function loadDistrict(){
-  const response=await fetch(new URL("./assets/salta-osm.json",import.meta.url));
+async function readMap(name){
+  const response=await fetch(new URL(`./assets/${name}.json`,import.meta.url));
   if(!response.ok)throw new Error("No se pudo leer el mapa local de Salta");
-  const data=await response.json();
-  return options=>saltaDistrict(data,options);
+  return response.json();
+}
+export async function loadDistrict(){
+  const [roads,blocks,real]=await Promise.all([
+    readMap("salta-osm"),readMap("salta-blocks"),readMap("salta-overture").catch(()=>null)
+  ]);
+  const estimated=!real?.buildings?.length;
+  const data={...roads,blocks:blocks.blocks,buildings:estimated?blocks.buildings:real.buildings};
+  return Object.assign(options=>saltaDistrict(data,options),{estimated});
 }
 
 export function scaleFootprint(rings,mid){
@@ -34,13 +41,17 @@ function bounds(points){
 }
 
 function meters(tag){
+  if(typeof tag==="number")return Number.isFinite(tag)?tag:0;
   const match=tag?.trim().match(/^(\d+(?:[.,]\d+)?)\s*(m|ft|')?$/);
   if(!match)return 0;
   return Number(match[1].replace(",","."))*(match[2]==="ft"||match[2]==="'"?.3048:1);
 }
 export function buildingHeight(id,tags){
   const specified=meters(tags.height), levels=Number(tags["building:levels"]);
-  return specified>0?specified:levels>0?levels*3:6+3*Math.floor(variation(id)*3);
+  if(specified>0)return specified;
+  if(levels>0)return levels*3;
+  if(tags.avenue&&variation(id,12)>.93)return (8+Math.floor(variation(id,13)*8))*3;
+  return (2+Math.floor(variation(id)*3))*3;
 }
 
 function tinted(material){
@@ -99,6 +110,10 @@ function saltaDistrict(data,{root,mid,n,low,place,tree,lamp,slab,buildingMateria
     if(kind==="concrete")return m.towerConcrete;
     return m.walls[Math.floor(variation(id)*4)];
   };
+  for(const [i,block] of data.blocks.entries()){
+    const [rings,faces]=triangulate(scaleFootprint(block,mid)), points=rings.flat();
+    for(const face of faces)fill(batch(m.yard),points,face,()=>.001,.78+variation(i)*.21);
+  }
   for(const plaza of data.plazas){
     const [rings,faces]=triangulate(scaleFootprint(plaza,mid)), points=rings.flat();
     for(const face of faces)fill(batch(m.lawn),points,face,()=>.006);
@@ -114,16 +129,18 @@ function saltaDistrict(data,{root,mid,n,low,place,tree,lamp,slab,buildingMateria
       const [ax,az]=points[i-1],[bx,bz]=points[i], dx=bx-ax,dz=bz-az,length=Math.hypot(dx,dz);
       if(length<.004)continue;
       const turn=-Math.atan2(dz,dx),x=(ax+bx)/2,z=(az+bz)/2, nx=dz/length,nz=-dx/length;
-      if(distance([x-mid,z-mid])>56)continue;
-      slab(m.stone,x,.002,z,length+.035,.012,width+.16,turn);
+      if(main)slab(m.stone,x,.002,z,length+.035,.012,width+.22,turn);
       slab(kind==="footway"||kind==="pedestrian"?m.stone:m.road,x,.010,z,length+.035,.011,width,turn);
-      if(!main||distance([x-mid,z-mid])>24||length<.26)continue;
-      if(!near([x,z],.85)){
-        lamp(x+nx*(width/2+.08),z+nz*(width/2+.08));
-        if(variation(i+ax,az)>.68)tree(x-nx*(width/2+.07),z-nz*(width/2+.07),.65);
-        if(length>.65&&variation(i+az,ax)>.86)
-          place("city-taxi",x+nx*(width*.30),z+nz*(width*.30),.105,.09,.22,turn+Math.PI/2);
+      if(!main||distance([x-mid,z-mid])>34||length<.42)continue;
+      const count=Math.max(1,Math.floor(length/1.65));
+      for(let j=0;j<count;j++){
+        const f=(j+.5)/count, px=ax+dx*f,pz=az+dz*f;
+        if(near([px,pz],1.1))continue;
+        lamp(px+nx*(width/2+.09),pz+nz*(width/2+.09));
+        if(variation(i+ax,j+az)>.34)tree(px-nx*(width/2+.08),pz-nz*(width/2+.08),.65);
       }
+      if(!near([x,z],1.1)&&length>.65&&variation(i+az,ax)>.86)
+        place("city-taxi",x+nx*(width*.30),z+nz*(width*.30),.105,.09,.22,turn+Math.PI/2);
     }
   }
   for(const [id,tags,footprint] of data.buildings){
@@ -138,28 +155,30 @@ function saltaDistrict(data,{root,mid,n,low,place,tree,lamp,slab,buildingMateria
     const pitched=["gabled","hipped","pyramidal","half-hipped"].includes(tags["roof:shape"])||
       (!tags["roof:shape"]&&floorCount<4&&variation(id,24)>.72);
     const roofHeight=pitched?Math.min(h*.3,(meters(tags["roof:height"])||1.3)/metersPerCell):0;
-    const eaves=h-roofHeight+.018, story=(eaves-.018)/floorCount;
-    const nearDetail=viewDistance<(low?14:27);
+    const baseY=.003,eaves=h-roofHeight+baseY, story=(eaves-baseY)/floorCount;
+    const nearDetail=viewDistance<(low?8:15), trimDetail=!low&&viewDistance<9;
     for(const ring of rings)for(let i=0;i<ring.length;i++){
       const [ax,az]=ring[i],[bx,bz]=ring[(i+1)%ring.length], dx=bx-ax,dz=bz-az, len=Math.hypot(dx,dz);
       if(len<.001)continue;
-      const lo=.018, base=.018+Math.min(story*.52,.10);
+      const lo=baseY, base=nearDetail?lo+Math.min(story*.52,.10):eaves;
       const weather=.63+variation(id,i)*.20;
       const repeats=metersPerCell/(type==="brick"?2.7:3.5), u=len*repeats, v=(base-lo)*repeats, top=(eaves-lo)*repeats;
       appendTriangle(wall,[ax,lo,az],[bx,base,bz],[bx,lo,bz],[weather,1,weather],[0,0,u,v,u,0]);
       appendTriangle(wall,[ax,lo,az],[ax,base,az],[bx,base,bz],[weather,1,1],[0,0,0,v,u,v]);
-      appendTriangle(wall,[ax,base,az],[bx,eaves,bz],[bx,base,bz],[1,.93,1],[0,v,u,top,u,v]);
-      appendTriangle(wall,[ax,base,az],[ax,eaves,az],[bx,eaves,bz],[1,.93,.93],[0,v,0,top,u,top]);
+      if(nearDetail){
+        appendTriangle(wall,[ax,base,az],[bx,eaves,bz],[bx,base,bz],[1,.93,1],[0,v,u,top,u,v]);
+        appendTriangle(wall,[ax,base,az],[ax,eaves,az],[bx,eaves,bz],[1,.93,.93],[0,v,0,top,u,top]);
+      }
       if(!nearDetail||len<.10||ring!==rings[0])continue;
       const nx=dz/len,nz=-dx/len,turn=-Math.atan2(dz,dx),bays=Math.max(1,Math.floor(len/(3/metersPerCell)));
       const bayWidth=len/bays;
       for(let f=0;f<floorCount;f++)for(let j=0;j<bays;j++){
         const t=(j+.5)/bays, x=ax+dx*t+nx*.004,z=az+dz*t+nz*.004;
-        const rnd=variation(id+i*27,j+f*31),store=f===0&&rnd>.49&&viewDistance<17;
-        const wy=.018+story*(f+(store?.46:.55)), w=Math.min(bayWidth*(store?.78:.51),.17), ht=story*(store?.78:.55);
-        slab(m.iron,x,wy,z,w+.012,ht+.009,.009,turn);
+        const rnd=variation(id+i*27,j+f*31),store=f===0&&trimDetail&&rnd>.49;
+        const wy=baseY+story*(f+(store?.46:.55)), w=Math.min(bayWidth*(store?.78:.51),.17), ht=story*(store?.78:.55);
+        if(trimDetail)slab(m.iron,x,wy,z,w+.012,ht+.009,.009,turn);
         slab(m.windowLight[rnd<.19?0:rnd<.34?1:rnd>.94?3:2],x+nx*.006,wy,z+nz*.006,w,ht,.007,turn);
-        if(low)continue;
+        if(!trimDetail)continue;
         slab(m.stucco,x+nx*.009,wy-ht*.53,z+nz*.009,w+.024,.008,.020,turn);
         slab(m.iron,x+nx*.012,wy,z+nz*.012,.005,ht,.007,turn);
         if(store)slab(m.tile[i%m.tile.length],x+nx*.030,wy+ht*.58,z+nz*.030,w+.030,.011,.055,turn);
@@ -192,7 +211,7 @@ function saltaDistrict(data,{root,mid,n,low,place,tree,lamp,slab,buildingMateria
       if(!roofHeight){fill(roof,points,[a,b,c],()=>eaves,.84);continue;}
       fillRoof(roof,[points[a],points[b],points[c]],axis,ridge,roofElevation);
     }
-    if(nearDetail&&!pitched&&variation(id,7)>.63){
+    if(trimDetail&&!pitched&&variation(id,7)>.63){
       const tri=faces[0]?.map(i=>points[i]);
       if(tri&&Math.min(b.maxX-b.minX,b.maxZ-b.minZ)>.34){
         const [rx,rz]=tri.reduce(([x,z],[a,c])=>[x+a/3,z+c/3],[0,0]);
@@ -200,7 +219,7 @@ function saltaDistrict(data,{root,mid,n,low,place,tree,lamp,slab,buildingMateria
       }
     }
     if(near([cx,cz],5)){
-      const box=new T.Box3(new T.Vector3(b.minX,.018,b.minZ),new T.Vector3(b.maxX,h+.018,b.maxZ));
+      const box=new T.Box3(new T.Vector3(b.minX,baseY,b.minZ),new T.Vector3(b.maxX,h+baseY,b.maxZ));
       buildings.push({bounds:box,meshes:[makeOccluder(box)]});
     }
   }
@@ -212,7 +231,7 @@ function saltaDistrict(data,{root,mid,n,low,place,tree,lamp,slab,buildingMateria
     geometry.setAttribute("uv",new T.Float32BufferAttribute(uvs,2));
     geometry.computeVertexNormals();
     const mesh=new T.Mesh(geometry,tinted(mat));
-    mesh.receiveShadow=true;mesh.castShadow=true;mesh.userData.saltaGeometry=true;
+    mesh.receiveShadow=true;mesh.castShadow=mat!==m.yard&&mat!==m.lawn;mesh.userData.saltaGeometry=true;
     root.add(mesh);
   }
 }

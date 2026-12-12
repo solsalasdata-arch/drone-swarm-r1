@@ -66,14 +66,18 @@ Se requiere Python 3.10+. La paridad con JavaScript requiere Node.js en PATH (CI
 
 ### Salta (OpenStreetMap), sin cuenta ni token
 
-En ambos visores, elegí **Vuelo 3D → Salta (OpenStreetMap)**. Carga calles,
-plazas y huellas de edificios del microcentro, alrededor de Plaza 9 de Julio,
-desde un archivo local de [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL).
-No consulta un servicio de mapas durante el vuelo. La cobertura es parcial:
-no rellena los edificios que faltan. Los materiales, ventanas y mobiliario son
-reconstrucciones visuales, no fotografías ni un inventario del estado real.
-Usa `height` si existe, luego `building:levels × 3 m`, y si no una estimación de
-2–4 plantas. Las cubiertas inclinadas son aproximaciones.
+En ambos visores, elegí **Vuelo 3D → Salta (OpenStreetMap)**. Carga calles y plazas
+de [OpenStreetMap](https://www.openstreetmap.org/copyright) y huellas de edificios de
+[Overture Maps](https://docs.overturemaps.org/attribution/) en un radio aproximado
+de **1,2 km** alrededor de Plaza 9 de Julio. El visor usa archivos locales, sin
+consultar un servicio de mapas durante el vuelo.
+
+Usa la altura o el número de plantas del dato cuando están disponibles
+(3 m por planta). Cuando faltan ambos, estima 2–4 plantas, con algunas torres
+de 8–15 plantas junto a las avenidas cartografiadas. Materiales, ventanas,
+mobiliario y cubiertas son reconstrucciones visuales, no fotogrametría. Si no
+carga el archivo de Overture, el visor identifica explícitamente los **volúmenes
+estimados**: hileras perimetrales con patios, derivadas de las calles reales.
 
 La grilla, a escala visual de **18 m por celda**, se superpone a la red vial al este
 de la plaza. Se omiten las huellas que tocan la grilla o su margen de seguridad;

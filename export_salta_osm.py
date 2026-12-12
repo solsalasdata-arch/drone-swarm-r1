@@ -8,10 +8,15 @@ from pathlib import Path
 import osmium
 
 LAT, LON = -24.7883, -65.4106
-RADIUS = 800
+RADIUS = 1200
 METERS_PER_DEGREE = math.pi * 6378137 / 180
 FOOTPRINT_TAGS = ("building", "height", "building:levels", "roof:shape", "roof:height",
                   "roof:material", "building:material", "name")
+
+
+def local(lon, lat):
+    return [(lon - LON) * METERS_PER_DEGREE * math.cos(math.radians(LAT)),
+            (LAT - lat) * METERS_PER_DEGREE]
 
 
 def ring(nodes):
@@ -19,10 +24,9 @@ def ring(nodes):
     for node in nodes:
         if not node.location.valid():
             return []
-        x = round((node.lon - LON) * METERS_PER_DEGREE * math.cos(math.radians(LAT)), 1)
-        z = round((LAT - node.lat) * METERS_PER_DEGREE, 1)
-        if not points or [x, z] != points[-1]:
-            points.append([x, z])
+        point = [round(v, 1) for v in local(node.lon, node.lat)]
+        if not points or point != points[-1]:
+            points.append(point)
     return points
 
 
@@ -47,8 +51,8 @@ class Salta(osmium.SimpleHandler):
                         "unclassified", "pedestrian", "service", "footway"}:
             return
         if not any(
-            nd.location.valid() and abs(nd.location.lat - LAT) < .012
-            and abs(nd.location.lon - LON) < .012 for nd in way.nodes
+            nd.location.valid() and abs(nd.location.lat - LAT) < .015
+            and abs(nd.location.lon - LON) < .015 for nd in way.nodes
         ):
             return
         points = ring(way.nodes)

@@ -529,17 +529,18 @@ function setup(target, canvas){
 }
 function setLighting(v,dark){
   const {world,ambient,sun}=v;
+  const salta=v.environment==="salta";
   world.background=dark?null:v.hdr||skyTexture;
   world.backgroundRotation.y=2.15;world.backgroundBlurriness=.035;
   world.environment=v.hdr||null;
   world.environmentIntensity=localCity(v.environment)?.48:dark?.31:.56;world.environmentRotation.y=2.15;
   world.fog.color.setHex(dark?0x334760:0x50414e);
-  world.fog.density=dark?.027:.040;
+  world.fog.density=salta?.016:dark?.027:.040;
   ambient.color.setHex(dark?0xb5ceff:0xffddc9);
   ambient.groundColor.setHex(dark?0x465475:0x867d93);
-  ambient.intensity=localCity(v.environment)?.88:dark?1.27:1.15;
+  ambient.intensity=salta?1.12:localCity(v.environment)?.88:dark?1.27:1.15;
   sun.color.setHex(dark?0xffd5ad:0xffc48f);
-  sun.intensity=localCity(v.environment)?1.22:dark?.94:2;
+  sun.intensity=salta?1.52:localCity(v.environment)?1.22:dark?.94:2;
 }
 function configure(v){
   const current=qualitySetting();
@@ -710,7 +711,7 @@ function updateCamera(v,now,landed){
     const look=cameraLooks[mode];
     controls.enablePan=!local;
     controls.maxDistance=controls.enablePan?75:andean.andeanOrbitRadius;
-    camera.fov=look.fov;camera.near=look.near;camera.far=v.environment==="urban"?120:180;camera.updateProjectionMatrix();
+    camera.fov=look.fov;camera.near=look.near;camera.far=v.environment==="urban"?120:v.environment==="salta"?240:180;camera.updateProjectionMatrix();
     v.renderer.toneMapping=v.google?T.NoToneMapping:look.toneMapping;v.renderer.toneMappingExposure=look.exposure;
     v.world.backgroundIntensity=look.sky;
   }
@@ -733,11 +734,12 @@ function updateCamera(v,now,landed){
     swarmBounds.getCenter(center);
     swarmBounds.expandByScalar(.48);
     if(lowAerial){
+      const salta=v.environment==="salta";
       aim.copy(center);aim.y+=.17;
       for(const [dx,dz] of [[.28,1],[-.28,1],[1,.28],[-1,.28],[.28,-1],[-.28,-1]]){
-        aerialOffset.set(v.environment==="salta"?dz:dx,0,v.environment==="salta"?dx:dz).normalize();
-        eye.copy(aim).addScaledVector(aerialOffset,Math.max(3.8,spread*.48));
-        eye.y=Math.max(2.65,center.y+.83);
+        aerialOffset.set(salta?dz:dx,0,salta?dx:dz).normalize();
+        eye.copy(aim).addScaledVector(aerialOffset,salta?Math.max(10,spread*.92):Math.max(3.8,spread*.48));
+        eye.y=salta?Math.max(6.6,center.y+4.4):Math.max(2.65,center.y+.83);
         fitChase(eye,aim,swarmBounds,camera);
         if(!chaseBlocked(eye,active,v.buildings))break;
       }
@@ -821,7 +823,7 @@ function rebuild(v,scene,frame,colors,environment){
     ? andean.andeanCity(v.city,scene,(parent,x,z,i)=>landingPad(parent,x,z,colors[i%colors.length]),
       {overlay,models,low:v.level==="low",district:environment==="salta"?salta:null})
     : cityBlock(v.city,scene,colors,v.level!=="low");
-  if(localCity(environment))andean.andeanHorizon(v.city,mid);
+  if(localCity(environment))andean.andeanHorizon(v.city,mid,environment==="salta");
   else if(!overlay)batchCity(v.city.children[0]);
   v.traffic=traffic;v.buildings=buildings;v.streetModels=streetModels;
   v.cables=cables.map(({position})=>{
@@ -955,5 +957,6 @@ function show2D(canvas) {
   canvas.hidden=false;
 }
 window.Vuelo3D={draw,show2D,loadEnvironment,loadGoogle,useGoogle,available:canvas=>Boolean(views.get(canvas)),
+  saltaEstimated:()=>salta?.estimated,
   loading:()=>Promise.allSettled([assetsReady,loadStreetModels()]),
   supportsPostprocessing:canvas=>Boolean(views.get(canvas)?.halfFloat)};

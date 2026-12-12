@@ -338,20 +338,26 @@ const {pathToFileURL} = require('node:url');
 const docs = process.argv[1], url=pathToFileURL(docs+'/vendor/three.module.min.js').href;
 (async()=>{
   const code = readFileSync(docs+'/salta-osm.js','utf8').replace('"three"', JSON.stringify(url))
-    .replace('new URL("./assets/salta-osm.json",import.meta.url)', '"salta-osm.json"');
+    .replace('new URL(`./assets/${name}.json`,import.meta.url)', 'name');
   const {scaleFootprint,outsideFlightArea,buildingHeight,loadDistrict}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
   const T=await import(url);
   const data=JSON.parse(readFileSync(docs+'/assets/salta-osm.json'));
   assert.deepEqual(data.center,[-24.7883,-65.4106]);
   assert(data.buildings.some(([,tags])=>tags.name==='Catedral Basílica de Salta'));
   assert(data.streets.length>0);
+  const dense=JSON.parse(readFileSync(docs+'/assets/salta-overture.json'));
+  const fallback=JSON.parse(readFileSync(docs+'/assets/salta-blocks.json'));
+  assert(dense.buildings.length>5000);
+  assert(readFileSync(docs+'/assets/salta-overture.json').length<8000000);
+  assert(fallback.blocks.length>100&&fallback.buildings.length>fallback.blocks.length);
   const material=new T.MeshStandardMaterial(), mat={walls:Array(5).fill(material),tile:[material],
     greyRoof:material,towerGlass:[material],towerConcrete:material,road:material,curb:material,
-    lawn:material,stone:material,stucco:material,iron:material,windowLight:Array(4).fill(material)};
+    lawn:material,yard:material,stone:material,stucco:material,iron:material,windowLight:Array(4).fill(material)};
   const shape=(west,east)=>[[[west,-20],[east,-20],[east,20],[west,20]]];
   const synthetic={buildings:[[1,{},shape(60,90)],[2,{height:'9 m'},shape(240,275)]],streets:[],plazas:[]};
-  global.fetch=async()=>({ok:true,json:()=>synthetic});
+  global.fetch=async name=>({ok:true,json:()=>name==='salta-blocks'?{blocks:[],buildings:[]}:synthetic});
   const district=await loadDistrict();
+  assert.equal(district.estimated,false);
   const root=new T.Group(), buildings=[],n=12,mid=(n-1)/2;
   const [outside]=scaleFootprint(shape(60,90),mid),[inside]=scaleFootprint(shape(240,275),mid);
   assert(outsideFlightArea(outside,n));
@@ -364,7 +370,20 @@ const docs = process.argv[1], url=pathToFileURL(docs+'/vendor/three.module.min.j
   }
   assert.equal(buildingHeight(22,{height:'20 ft','building:levels':'5'}),6.096);
   assert.equal(buildingHeight(22,{'building:levels':'3'}),9);
+  assert.equal(buildingHeight(22,{height:23,'building:levels':'3',avenue:true}),23);
   assert([6,9,12].includes(buildingHeight(22,{})));
+  const towers=Array.from({length:200},(_,id)=>buildingHeight(id,{avenue:true})).filter(h=>h>12);
+  assert(towers.length>0&&towers.length<60&&towers.every(h=>h>=24&&h<=45));
+  global.fetch=async name=>({ok:name!=='salta-overture',json:()=>name==='salta-blocks'?{...synthetic,blocks:[]}:synthetic});
+  const estimated=await loadDistrict();
+  assert.equal(estimated.estimated,true);
+  const fallbackRoot=new T.Group();
+  estimated({root:fallbackRoot,mid,n,low:true,place(){},tree(){},lamp(){},slab(){},buildingMaterials:mat,buildings:[]});
+  assert(fallbackRoot.children.length>0);
+  for(const mesh of fallbackRoot.children){
+    const p=mesh.geometry.attributes.position;
+    for(let i=0;i<p.count;i++)assert(p.getX(i)<-1.12);
+  }
 })().catch(error=>{console.error(error);process.exitCode=1;});
 """
     subprocess.run([node, "-e", script, os.path.join(ROOT, "docs")], check=True)

@@ -23,7 +23,7 @@ const stucco=surface(0xf4c996), trim=surface(0x784637), iron=surface(0x272d38);
 const fountain=surface(0x538387), rose=surface(0x9e4738);
 const doors=surface(0x402e2b), glass=surface(0x8c6141,0xa55d21);
 const lawn=surface(0x2f463b), stone=surface(0x8c8177), road=surface(0x343e4b);
-const districtGround=surface(0x69605b);
+const districtGround=surface(0x514b3d), yard=surface(0x65664d);
 const curb=surface(0x68645e), avenue=surface(0x46505b);
 const stripe=surface(0xb79862,0x493517), treeColors=[0x304d3f,0x42614c,0x617155].map(c=>surface(c));
 const bulb=surface(0xffd7a3,0xffbd70);bulb.emissiveIntensity=1.8;
@@ -80,7 +80,7 @@ export function loadAndeanAssets(){
     textures("brick_wall_001",[walls[4]],2.7),
     textures("roof_tiles_14",tile,2.6),
     textures("asphalt_02",[road,avenue],5),
-    textures("concrete_pavement",[curb,stone,districtGround],2.5),
+    textures("concrete_pavement",[curb,stone],2.5),
     loader.loadAsync(new URL("./assets/salta-valley-dem.png",import.meta.url).href).then(({image})=>{terrain=valleyTerrain(image);})
   ]);
   return assets;
@@ -267,7 +267,8 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
     }
   }
   if(!overlay){
-  slab(district?districtGround:road,mid,-.058,mid,116,.11,116);
+  const groundSize=district?182:116;
+  slab(district?districtGround:road,mid,-.058,mid,groundSize,.11,groundSize);
   if(!district)
   for(const side of [-1,1]){
     const edge=mid+side*(n/2+.28);
@@ -330,7 +331,7 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
     }
   }
   if(district){
-    district({root,mid,n,low,place,tree,lamp,slab,buildingMaterials:{walls,tile,greyRoof,towerGlass,towerConcrete,road,curb,lawn,stone,stucco,iron,windowLight},buildings});
+    district({root,mid,n,low,place,tree,lamp,slab,buildingMaterials:{walls,tile,greyRoof,towerGlass,towerConcrete,road,lawn,yard,stone,stucco,iron,windowLight},buildings});
   }else if(!overlay){
   const pitch=3.55;
   for(let ix=-11;ix<=11;ix++)for(let iz=-13;iz<=9;iz++){
@@ -518,18 +519,21 @@ const skyMaterial=new T.ShaderMaterial({
     }`
 });
 
-export function andeanHorizon(root,mid){
+export function andeanHorizon(root,mid,salta=false){
   const dome=new T.Mesh(skyGeometry,skyMaterial);
   dome.position.set(mid,0,mid);dome.renderOrder=-10;root.add(dome);
   if(terrain){
     const landscape=new T.Mesh(terrain,strataMaterial);
+    if(salta)landscape.scale.set(2.18,1,2.18);
     landscape.position.set(mid,0,mid);root.add(landscape);
     return;
   }
   for(const geometry of ridgeGeometries){
     const ridge=new T.Mesh(geometry,mountainMaterial);
+    if(salta)ridge.scale.set(1.55,1,1.55);
     ridge.position.set(mid,0,mid);root.add(ridge);
   }
   const strata=new T.Mesh(quebradaGeometry,strataMaterial);
+  if(salta)strata.scale.set(1.55,1,1.55);
   strata.position.set(mid,0,mid);root.add(strata);
 }
