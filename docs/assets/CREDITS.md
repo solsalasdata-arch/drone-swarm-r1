@@ -1,3 +1,12 @@
+### Salta microcentro, vector map
+
+**© OpenStreetMap contributors, ODbL**. See [OpenStreetMap copyright](https://www.openstreetmap.org/copyright).
+The adapted database is available here as [salta-osm.json](salta-osm.json) under ODbL 1.0.
+It is derived from the [Geofabrik Argentina extract, 2026-12-11](https://download.geofabrik.de/south-america/argentina/argentina-261211.osm.pbf).
+To regenerate it, install `osmium` in an environment for offline exports and run
+`python export_salta_osm.py argentina-261211.osm.pbf --source https://download.geofabrik.de/south-america/argentina/argentina-261211.osm.pbf`
+from the repository root. Provider attribution for the separate photogrammetry mode is unchanged.
+
 # CC0 assets
 
 The 1K textures and HDR environment below are from Poly Haven, released under

@@ -255,6 +255,7 @@
     const camera=document.getElementById("flight-camera"), loading=document.getElementById("flight-loading");
     const environment=document.getElementById("flight-environment");
     const obstacles=document.getElementById("flight-obstacles");
+    const osmAttribution=document.getElementById("flight-osm-attribution");
     const googleForm=document.getElementById("flight-google-config"), googleStatus=document.getElementById("flight-google-status");
     const googleCity=document.getElementById("flight-google-city"), googleInput=document.getElementById("flight-google-key");
     const googleClear=document.getElementById("flight-google-clear");
@@ -291,6 +292,7 @@
     function loadingState(){
       if(loading)loading.hidden=(!pending&&!environmentRequest&&!googleLoading)||failed||select.value!=="3d";
       if(obstacles)obstacles.hidden=failed||select.value!=="3d"||displayedEnvironment==="urban";
+      if(osmAttribution)osmAttribution.hidden=failed||select.value!=="3d"||displayedEnvironment!=="salta";
       if(googleForm){
         googleForm.hidden=failed||select.value!=="3d"||!googleSetup;
         googleStatus.hidden=googleForm.hidden||!googleStatus.textContent;
@@ -353,7 +355,8 @@
         environmentRequest=null;
         displayedEnvironment="urban";
         environment.value="urban";
-        notice.textContent="No se pudo cargar Metrópolis andina. Mostrando Ciudad urbana.";
+        const label=name==="salta"?"Salta (OpenStreetMap)":"Metrópolis andina";
+        notice.textContent="No se pudo cargar "+label+". Mostrando Ciudad urbana.";
         notice.hidden=false;
         refresh();
       });

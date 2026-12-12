@@ -64,6 +64,33 @@ python -m http.server -d docs               # sirve los dos visores y sus módul
 
 Se requiere Python 3.10+. La paridad con JavaScript requiere Node.js en PATH (CI usa 24.22.3 y no permite omitirla). Para reutilizar solo el núcleo, instalar `.` sin extras; `[train]`, `[eval]` y `[dev]` agregan entrenamiento, evaluación y pytest, respectivamente. Para usar solo el visor Pygame con los modelos publicados, basta con `python -m pip install '.[viz]'` (preinstalá PyTorch para CPU como arriba si corresponde). Los scripts, datos y demos viven en el checkout.
 
+### Salta (OpenStreetMap), sin cuenta ni token
+
+En ambos visores, elegí **Vuelo 3D → Salta (OpenStreetMap)**. Carga calles,
+plazas y huellas de edificios del microcentro, alrededor de Plaza 9 de Julio,
+desde un archivo local de [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL).
+No consulta un servicio de mapas durante el vuelo. La cobertura es parcial:
+no rellena los edificios que faltan. Los materiales, ventanas y mobiliario son
+reconstrucciones visuales, no fotografías ni un inventario del estado real.
+Usa `height` si existe, luego `building:levels × 3 m`, y si no una estimación de
+2–4 plantas. Las cubiertas inclinadas son aproximaciones.
+
+La grilla, a escala visual de **18 m por celda**, se superpone a la red vial al este
+de la plaza. Se omiten las huellas que tocan la grilla o su margen de seguridad;
+así solo los edificios y cables del episodio ocupan celdas fijas. Las aves y los
+colores de las rutas siguen los datos de cada episodio. No hay alineación
+celda por calle ni validación para navegación real.
+
+#### Alternativas gratuitas evaluadas
+
+| Servicio | Condiciones y límites de referencia | Qué aporta |
+| --- | --- | --- |
+| [Cesium ion Community](https://cesium.com/platform/cesium-ion/pricing/) | Cuenta y token; uso personal/no comercial; 15 GB/mes de streaming en el plan Community. | [Cesium OSM Buildings (96188)](https://ion.cesium.com/assetdepot/96188), teselas 3D de huellas OSM; no fotogrametría. |
+| [OSM Buildings](https://github.com/OSMBuildings/OSMBuildings) | Biblioteca con licencia abierta; alojamiento propio sin cuota de proveedor. No contamos con un cupo ni garantía verificados para el servidor de teselas de ejemplo. | Extrusión de huellas; no mejora la cobertura del dato fuente. |
+| [ArcGIS Location Platform](https://location.arcgis.com/pricing/) | Cuenta y credencial; hasta 2 millones de teselas de mapa base o 1.000 sesiones de mapa base en el nivel gratuito, según modalidad. | El cupo de mapa base no acredita acceso ni cobertura de una capa 3D específica. |
+| [Mapbox GL JS](https://www.mapbox.com/pricing) | Cuenta y token; hasta 50.000 cargas mensuales sin cargo en la modalidad por carga. | Extrusiones vectoriales; depende de los datos disponibles y no es fotogrametría. |
+| [MapTiler Cloud Free](https://www.maptiler.com/cloud/pricing/) | Cuenta y clave; prototipo/personal/no comercial; 5.000 sesiones y 2.000 sesiones 3D al mes, con atribución/logo. | Mapas y datos 3D; el cupo no garantiza edificios detallados en Salta. |
+
 ### Salta real (Google 3D Tiles)
 
 **Opción gratuita para uso personal y no comercial:** creá una cuenta [Cesium ion Community](https://cesium.com/platform/cesium-ion/pricing/). En [Asset Depot](https://ion.cesium.com/assetdepot/) agregá **Google Photorealistic 3D Tiles** (activo 2275207), y en [Access Tokens](https://ion.cesium.com/tokens/) creá un token con permiso `assets:read` limitado a ese activo y a las URLs de la demo. En el visor elegí **Cesium ion (Community gratuito)** y pegá el token. Community incluye **1.000 teselas raíz por mes**; no es un plan de producción comercial. Para pruebas también se acepta `?iontoken=TU_TOKEN`; preferí el formulario para evitar que el token aparezca en registros de URL.
