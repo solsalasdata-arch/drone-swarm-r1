@@ -1,6 +1,5 @@
 import * as T from "three";
 
-const metersPerCell=18;
 const gridCenter=[234,0];
 const clearance=.62;
 const streetWidths={primary:12,secondary:10,tertiary:9,residential:7,living_street:5,
@@ -23,13 +22,13 @@ export async function loadDistrict(){
   return Object.assign(options=>saltaDistrict(data,options),{estimated});
 }
 
-export function scaleFootprint(rings,mid){
+export function scaleFootprint(rings,mid,metersPerCell=18){
   return rings.map(ring=>ring.map(([x,z])=>[mid+(x-gridCenter[0])/metersPerCell,mid+(z-gridCenter[1])/metersPerCell]));
 }
-export function outsideFlightArea(outer,n){
+export function outsideFlightArea(outer,n,margin=clearance){
   const box=bounds(outer);
-  return box.maxX<-.5-clearance||box.minX>n-.5+clearance||
-    box.maxZ<-.5-clearance||box.minZ>n-.5+clearance;
+  return box.maxX<-.5-margin||box.minX>n-.5+margin||
+    box.maxZ<-.5-margin||box.minZ>n-.5+margin;
 }
 function bounds(points){
   const result={minX:Infinity,maxX:-Infinity,minZ:Infinity,maxZ:-Infinity};
@@ -136,12 +135,14 @@ export function fitStreetModel(footprint,streets){
 }
 
 function saltaDistrict(data,{root,mid,n,low,hybrid=false,place,tree,lamp,slab,buildingMaterials:m,buildings}){
+  const metersPerCell=hybrid?9:18, margin=hybrid?1.34:clearance;
   const groups=new Map();
   function batch(material){
     if(!groups.has(material))groups.set(material,{positions:[],colors:[],uvs:[]});
     return groups.get(material);
   }
-  const local=p=>scaleFootprint([p],mid)[0];
+  const scale=rings=>scaleFootprint(rings,mid,metersPerCell);
+  const local=p=>scale([p])[0];
   const near=([x,z],margin=4)=>x>-.5-margin&&x<n-.5+margin&&z>-.5-margin&&z<n-.5+margin;
   const streetSegments=[];
   const facadeAt=(kind,id)=>{
@@ -152,14 +153,14 @@ function saltaDistrict(data,{root,mid,n,low,hybrid=false,place,tree,lamp,slab,bu
     return colors[Math.floor(variation(id)*colors.length)];
   };
   for(const [i,block] of data.blocks.entries()){
-    const [rings,faces]=triangulate(scaleFootprint(block,mid)), points=rings.flat();
+    const [rings,faces]=triangulate(scale(block)), points=rings.flat();
     for(const face of faces)fill(batch(m.yard),points,face,()=>.001,.78+variation(i)*.21);
   }
   for(const plaza of data.plazas){
-    const [rings,faces]=triangulate(scaleFootprint(plaza,mid)), points=rings.flat();
+    const [rings,faces]=triangulate(scale(plaza)), points=rings.flat();
     for(const face of faces)fill(batch(m.lawn),points,face,()=>.006);
     const {minX,maxX,minZ,maxZ}=bounds(rings[0]);
-    if(maxX-minX>2&&maxZ-minZ>2&&outsideFlightArea(rings[0],n))
+    if(maxX-minX>2&&maxZ-minZ>2&&outsideFlightArea(rings[0],n,margin+.3))
       for(const x of [minX+.32,maxX-.32])for(let z=minZ+.37;z<maxZ-.32;z+=.87)
         tree(x,z,.85);
   }
@@ -179,16 +180,16 @@ function saltaDistrict(data,{root,mid,n,low,hybrid=false,place,tree,lamp,slab,bu
       const count=Math.max(1,Math.floor(length/1.65));
       for(let j=0;j<count;j++){
         const f=(j+.5)/count, px=ax+dx*f,pz=az+dz*f;
-        if(near([px,pz],1.1))continue;
+        if(near([px,pz],hybrid?2.6:1.1))continue;
         lamp(px+nx*(width/2+.09),pz+nz*(width/2+.09));
         if(variation(i+ax,j+az)>.34)tree(px-nx*(width/2+.08),pz-nz*(width/2+.08),.65);
       }
-      if(!near([x,z],1.1)&&length>.65&&variation(i+az,ax)>.86)
+      if(!near([x,z],hybrid?2.6:1.1)&&length>.65&&variation(i+az,ax)>.86)
         place("city-taxi",x+nx*(width*.30),z+nz*(width*.30),.105,.09,.22,turn+Math.PI/2);
       if(hybrid&&kind==="residential"&&length>1.25&&variation(i+ax,az)>.78){
         const span=Math.min(length*.74,1.8), px=x+nx*(width/2+.09), pz=z+nz*(width/2+.09);
         const ends=[-span/2,span/2].map(t=>[px+t*dx/length,pz+t*dz/length]);
-        if(outsideFlightArea(ends,n)){
+        if(outsideFlightArea(ends,n,margin+.22)){
           for(const [a,b] of ends)if(!place("concrete-utility-pole",a,b,.052,.52,.052))
             slab(m.iron,a,.26,b,.034,.52,.034);
           const sag=t=>.43+.08*(2*t/span)**2;
@@ -202,8 +203,8 @@ function saltaDistrict(data,{root,mid,n,low,hybrid=false,place,tree,lamp,slab,bu
     }
   }
   for(const [id,tags,footprint] of data.buildings){
-    const mapped=scaleFootprint(footprint,mid);
-    if(!outsideFlightArea(mapped[0],n))continue;
+    const mapped=scale(footprint);
+    if(!outsideFlightArea(mapped[0],n,margin))continue;
     const [rings,faces]=triangulate(mapped), points=rings.flat(), b=bounds(rings[0]);
     const cx=(b.minX+b.maxX)/2,cz=(b.minZ+b.maxZ)/2;
     const viewDistance=distance([cx-mid,cz-mid]), h=buildingHeight(id,tags)/metersPerCell;

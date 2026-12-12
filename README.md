@@ -86,8 +86,12 @@ mobiliario y cubiertas son reconstrucciones visuales, no fotogrametría. Si no
 carga el archivo de Overture, el visor identifica explícitamente los **volúmenes
 estimados**: hileras perimetrales con patios, derivadas de las calles reales.
 
-La grilla, a escala visual de **18 m por celda**, se superpone a la red vial al este
-de la plaza. Se omiten las huellas que tocan la grilla o su margen de seguridad;
+La grilla se superpone a la red vial al este de la plaza. En **Salta** cada
+celda equivale visualmente a **9 m**: una hilera colonial reconstruida enmarca
+las calles, y las cámaras FPV y Seguimiento vuelan a unos **13–15 m**. Día es
+la luz inicial; el control **Luz de Salta** permite elegir Atardecer.
+**Salta (OpenStreetMap)** conserva la escala anterior de 18 m por celda.
+Se omiten las huellas que tocan la grilla o su margen de seguridad;
 así solo los edificios y cables del episodio ocupan celdas fijas. Las aves y los
 colores de las rutas siguen los datos de cada episodio. No hay alineación
 celda por calle ni validación para navegación real.

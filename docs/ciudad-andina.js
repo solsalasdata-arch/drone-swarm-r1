@@ -164,11 +164,11 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
     for(let k=0;k<3;k++)add(ball,treeColors[k],x+(k-1)*.074*scale,(.34+k%2*.09)*scale,z,
       .12*scale,.18*scale,.12*scale,k);
   }
-  function lamp(x,z){
-    if(!place("city-street-lamp",x,z,.09,.42,.075)){
-      add(pole,iron,x,.19,z,.019,.38,.019);
-      slab(iron,x,.38,z,.064,.024,.064);
-      add(ball,bulb,x,.355,z,.027,.032,.027);
+  function lamp(x,z,height=.42){
+    if(!place("city-street-lamp",x,z,.09,height,.075)){
+      add(pole,iron,x,height*.45,z,.019,height*.90,.019);
+      slab(iron,x,height*.90,z,.064,.024,.064);
+      add(ball,bulb,x,height*.85,z,.027,.032,.027);
     }
     add(disc,glow,x,.014,z,.73,1,.73);
   }
@@ -178,17 +178,83 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
       add(cableSegment,mat,x+(alongX?offset:0),height,z+(alongX?0:offset),
         radius,length,radius,alongX?0:-Math.PI/2,tilt);
     }
-    const sag=t=>aerialObstruction+.29*(2*t)**2;
+    const altitude=hybrid?1.34:aerialObstruction;
+    const poleHeight=altitude+.35;
+    const sag=t=>altitude+.29*(2*t)**2;
     for(const offset of [-.45,.45]){
-      if(!place("concrete-utility-pole",x+(alongX?offset:0),z+(alongX?0:offset),.084,2.26,.084))
-        segment(cableMetal,offset,1.13,2.26,.023);
+      if(!place("concrete-utility-pole",x+(alongX?offset:0),z+(alongX?0:offset),.084,poleHeight,.084))
+        segment(cableMetal,offset,poleHeight/2,poleHeight,.023);
       segment(stucco,offset,sag(offset),.077,.036);
     }
     for(let i=0;i<12;i++){
       const a=-.45+i*.075,b=a+.075,dy=sag(b)-sag(a);
       segment(cableSheath,(a+b)/2,(sag(a)+sag(b))/2,Math.hypot(.075,dy)+.005,.013,-Math.atan2(.075,dy));
     }
-    cables.push({cell:[x,y],position:[x,aerialObstruction,z]});
+    cables.push({cell:[x,y],position:[x,altitude,z]});
+  }
+  function colonial(x,z,w,d,turn,floors,model){
+    const h=floors/3, base=.034, paint=saltaWalls[Math.floor(hash(x,z,41)*saltaWalls.length)];
+    const front=(u,v)=>[x+u*Math.cos(turn)+v*Math.sin(turn),z-u*Math.sin(turn)+v*Math.cos(turn)];
+    const facade=(mat,u,y,v,width,height,depth)=>{
+      const [px,pz]=front(u,solids?Math.min(v,.5-depth/2):v);
+      slab(mat,px,y,pz,width,height,depth,turn);
+    };
+    const fitted=model&&place(floors===2?"adobe-house":"apartment-block",x,z,w,h,d,turn,base,low?2:1,Boolean(solids));
+    if(!fitted){
+      slab(paint,x,base+h/2,z,w,h,d,turn,0,true);
+      slab(tile[Math.floor(hash(x,z,13)*tile.length)],x,base+h+.017,z,w,.034,d,turn);
+    }
+    if(fitted)return;
+    facade(stucco,0,base+h-.029,d/2+.013,w,.044,.024);
+    for(const u of [-.29,0,.29]){
+      for(let f=0;f<floors;f++){
+        const y=base+(f+.5)/3, door=f===0&&u===0;
+        facade(doors,u*w,y,d/2+.012,.14,door?.32:.17,.023);
+        if(door)continue;
+        for(const bar of [-1,0,1])facade(iron,u*w+bar*.041,y,d/2+.026,.007,.164,.007);
+        if(f===1){
+          facade(stucco,u*w,y-.098,d/2+.033,.205,.026,.06);
+          facade(iron,u*w,y-.044,d/2+.059,.192,.008,.009);
+        }
+      }
+    }
+  }
+  function streetCanyon(){
+    slab(road,mid,.026,mid,n+.47,.016,n+.47);
+    for(let side=0;side<4;side++){
+      const turn=side*Math.PI/2, dx=Math.round(Math.sin(turn)), dz=Math.round(Math.cos(turn));
+      const point=(t,offset)=>[mid+t*dz-dx*(n/2+offset),mid-t*dx-dz*(n/2+offset)];
+      const strip=(mat,t,offset,y,w,h,d)=>{const [x,z]=point(t,offset);slab(mat,x,y,z,w,h,d,turn);};
+      strip(stone,0,.32,.046,n+.42,.036,.23);
+      strip(curb,0,.205,.048,n+.42,.04,.035);
+      for(let i=0;i<n;i++){
+        const t=i-mid, [x,z]=point(t,.84), [px,pz]=point(t,.305), floors=2+(hash(x,z,87)>.62?1:0);
+        const tower=side===0&&i===Math.floor(n*.26);
+        colonial(x,z,1,.82,turn,floors,!tower&&i%3===1);
+        if(tower){
+          slab(rose,x,1.31,z,.38,2.62,.38);
+          for(const y of [1.06,1.51,1.94,2.38,2.63])slab(stucco,x,y,z,.43,.052,.43);
+          for(const y of [1.73,2.16,2.49])slab(doors,x,y,z+.192,.125,.20,.029);
+          add(pole,rose,x,2.79,z,.31,.29,.31);
+          slab(iron,x,3.01,z,.02,.25,.02);slab(iron,x,3.04,z,.13,.021,.02);
+        }
+        if(i%4===0)tree(px,pz,.87);
+        if(i%4===2)lamp(px,pz,.63);
+        if(i%3!==2){
+          const [cx,cz]=point(t+.12,.119);
+          place(i%4===0?"city-taxi":"family-sedan",cx,cz,.196,.166,.48,turn+Math.PI/2,.034);
+        }
+        strip(streetMark,t,.018,.035,.51,.001,.012);
+        if(i%2===0)strip(cableMetal,t-.46,.355,.44,.035,.88,.035);
+        for(let k=0;k<3;k++){
+          for(let j=0;j<4;j++){
+            const sag=f=>.76+k*.058+.067*Math.cos(f*Math.PI*2), a=sag(j/4),b=sag((j+1)/4);
+            const [wx,wz]=point(t+(j+.5)/4-.5,.31+k*.025);
+            slab(cableMetal,wx,(a+b)/2,wz,Math.hypot(.25,b-a)+.002,.006,.006,turn,Math.atan2(b-a,.25));
+          }
+        }
+      }
+    }
   }
   function churchRoof(x,z,y,w,d,pitch,shade){
     add(gable,tile[shade],x,y,z,w,pitch,d);
@@ -299,7 +365,11 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
       const type=hash(x,z,67);
       const asset=type<.48?"apartment-block":type<.78?"pencil-building":"adobe-house";
       const height=asset==="adobe-house"?.44:.74+hash(x,z,68)*.57;
-      if(place(asset,x,z,.84,height,.84,Math.floor(hash(x,z,69)*4)*Math.PI/2,.045,low?2:1,true)){
+      if(hybrid){
+        const front=[[0,1], [1,0], [0,-1], [-1,0]].findIndex(([dx,dz])=>!occupied.has((x+dx)+":"+(y-dz)));
+        slab(curb,x,.028,z,1,.056,1);
+        colonial(x,z,.93,.93,Math.max(0,front)*Math.PI/2,2+Math.floor(type*3),type<.46);
+      }else if(place(asset,x,z,.84,height,.84,Math.floor(hash(x,z,69)*4)*Math.PI/2,.045,low?2:1,true)){
         add(block,curb,x,.022,z,.97,.044,.97);
         if(!low&&asset!=="adobe-house"&&hash(x,z,70)>.42)
           place("ac-unit-on-ground-blocks",x+.18,z+.11,.13,.065,.12,0,.045+height);
@@ -311,9 +381,16 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
       }
       buildings.push({meshes:solids,bounds});solids=null;
     }else if(hybrid){
-      const plaza=hash(Math.floor(x/3),Math.floor(z/3),9)>.34;
-      slab(plaza?stone:yard,x,.0015,z,1,.006,1);
-      if(plaza&&hash(x,z,74)>.67)slab(lawn,x+.19,.004,z-.18,.49,.005,.32);
+      if(x%3!==1&&y%3!==1)slab(avenue,x,.033,z,.97,.003,.97);
+      if(x%3===1&&y%3!==1)slab(streetMark,x,.035,z,.013,.001,.34);
+      if(y%3===1&&x%3!==1)slab(streetMark,x,.035,z,.34,.001,.013);
+      for(const [dx,dz,w,d] of [[-1,0,.17,1],[1,0,.17,1],[0,-1,1,.17],[0,1,1,.17]]){
+        const neighborX=x+dx,neighborY=y-dz;
+        if(occupied.has(neighborX+":"+neighborY)&&[[1,0],[-1,0],[0,1],[0,-1]].some(([a,b])=>occupied.has((neighborX+a)+":"+(neighborY+b)))){
+          slab(stone,x+dx*.415,.044,z+dz*.415,w,.020,d);
+          slab(curb,x+dx*.329,.044,z+dz*.329,dx?.021:w,.026,dz?.021:d);
+        }
+      }
     }else if(!overlay&&!district){
       const ns=(x+1)%4===0||x===Math.floor(n/2), ew=y%4===1;
       if(ns){
@@ -337,6 +414,7 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
     }
   }
   if(district){
+    if(hybrid)streetCanyon();
     district({root,mid,n,low,hybrid,place,tree,lamp,slab,buildingMaterials:{walls,saltaWalls,tile,greyRoof,towerGlass,towerConcrete,road,lawn,yard,stone,stucco,iron,windowLight,streetMark},buildings});
   }else if(!overlay){
   const pitch=3.55;
@@ -416,7 +494,7 @@ export function andeanCity(root,scene,pad,{overlay=false,models,low=false,distri
     const mesh=new T.InstancedMesh(geometry,mat,matrices.length);
     matrices.forEach((m,i)=>mesh.setMatrixAt(i,m));
     mesh.receiveShadow=mat!==glow;
-    mesh.castShadow=shadows||geometry===gable||walls.includes(mat);
+    mesh.castShadow=shadows||geometry===gable||walls.includes(mat)||saltaWalls.includes(mat)||mat===rose;
     root.add(mesh);
   }
   scene.goals.forEach(([x,y],i)=>pad(root,x,n-1-y,i));
@@ -495,6 +573,7 @@ const quebradaGeometry=(()=>{
 })();
 const skyGeometry=new T.SphereGeometry(146,48,24);
 const skyMaterial=new T.ShaderMaterial({
+  uniforms:{daylight:{value:false}},
   side:T.BackSide,depthWrite:false,
   vertexShader:`
     varying vec3 direction;
@@ -502,6 +581,7 @@ const skyMaterial=new T.ShaderMaterial({
   `,
   fragmentShader:`
     varying vec3 direction;
+    uniform bool daylight;
     float rand(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.54);}
     float noise(vec2 p){
       vec2 i=floor(p), u=fract(p);u=u*u*(3.-2.*u);
@@ -518,12 +598,24 @@ const skyMaterial=new T.ShaderMaterial({
       float f=.62*noise(uv)+.27*noise(uv*2.07+2.)+.11*noise(uv*4.29-7.);
       float cloud=smoothstep(.31,.77,f)*smoothstep(.008,.14,h)*(1.-smoothstep(.64,.94,h));
       sky=mix(sky,sky*.38+vec3(.018,.03,.052),cloud*.8);
+      if(daylight){
+        sky=mix(vec3(.49,.67,.88),vec3(.035,.20,.55),1.-exp(-h*4.4));
+        vec3 sun=normalize(vec3(-.62,.68,.39));
+        float angle=max(0.,dot(d,sun));
+        sky+=vec3(1.,.91,.72)*(.22*pow(angle,24.)+3.5*smoothstep(.9996,.99994,angle));
+      }
       gl_FragColor=vec4(sky,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       gl_FragColor.rgb+=(rand(gl_FragCoord.xy)-.5)/255.;
     }`
 });
+const blueSky=skyMaterial.clone();
+blueSky.uniforms.daylight.value=true;
+
+export function setAndeanDaylight(dome,daylight){
+  if(dome)dome.material=daylight?blueSky:skyMaterial;
+}
 
 export function andeanHorizon(root,mid,salta=false){
   const dome=new T.Mesh(skyGeometry,skyMaterial);
@@ -532,7 +624,7 @@ export function andeanHorizon(root,mid,salta=false){
     const landscape=new T.Mesh(terrain,strataMaterial);
     if(salta)landscape.scale.set(2.18,1,2.18);
     landscape.position.set(mid,0,mid);root.add(landscape);
-    return;
+    return dome;
   }
   for(const geometry of ridgeGeometries){
     const ridge=new T.Mesh(geometry,mountainMaterial);
@@ -542,4 +634,5 @@ export function andeanHorizon(root,mid,salta=false){
   const strata=new T.Mesh(quebradaGeometry,strataMaterial);
   if(salta)strata.scale.set(1.55,1,1.55);
   strata.position.set(mid,0,mid);root.add(strata);
+  return dome;
 }

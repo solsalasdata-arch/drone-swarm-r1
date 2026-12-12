@@ -248,6 +248,8 @@
     const notice=document.getElementById("flight-notice"), quality=document.getElementById("flight-quality");
     const camera=document.getElementById("flight-camera"), loading=document.getElementById("flight-loading");
     const environment=document.getElementById("flight-environment");
+    const lighting=document.getElementById("flight-lighting");
+    const lightingControl=document.getElementById("flight-lighting-control");
     const obstacles=document.getElementById("flight-obstacles");
     const osmAttribution=document.getElementById("flight-osm-attribution");
     const overtureAttribution=document.getElementById("flight-overture-attribution");
@@ -286,6 +288,7 @@
     let environmentRequest, displayedEnvironment="urban";
     let failed=false, moduleRequest, pending=false, previousCamera="chase";
     function loadingState(){
+      if(lightingControl)lightingControl.hidden=failed||select.value!=="3d"||displayedEnvironment!=="hybrid";
       if(loading)loading.hidden=(!pending&&!environmentRequest&&!googleLoading)||failed||select.value!=="3d";
       if(obstacles)obstacles.hidden=failed||select.value!=="3d"||displayedEnvironment==="urban";
       if(osmAttribution){
@@ -343,6 +346,7 @@
     }
     select.onchange=()=>{refresh();load3D();};
     quality.onchange=refresh;
+    if(lighting)lighting.onchange=refresh;
     function chooseEnvironment(name){
       const request=window.Vuelo3D.loadEnvironment(name,document.getElementById("cA"));
       environmentRequest=request;

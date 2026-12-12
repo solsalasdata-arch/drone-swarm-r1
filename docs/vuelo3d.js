@@ -16,6 +16,7 @@ const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 const mix = (a,b,t) => a+(b-a)*t;
 const noise = (x,z,s=0) => ((x*137+z*67+x*z*17+s*127+s*s*17)%293)/293;
 const flightAltitude=1.91;
+const saltaFlightAltitude=1.34;
 let andean, andeanRequest, modelAPI, andeanModels, modelRequestAndean, google, googleSource;
 let salta, saltaRequest;
 const mappedCity=name=>name==="salta"||name==="hybrid";
@@ -75,6 +76,7 @@ const cube = new T.BoxGeometry(1,1,1);
 const sphere = new T.SphereGeometry(1,12,8);
 const cylinder = new T.CylinderGeometry(1,1,1,12);
 const rim = new T.TorusGeometry(1,.023,6,40);
+const thinRim = new T.TorusGeometry(1,.011,6,40);
 const paint = {};
 for (const [key,value] of Object.entries({
   road:0x49434a, lot:0x55505a, sidewalk:0x938184, stripe:0xf0aa46, white:0xd0c1a8,
@@ -368,11 +370,12 @@ function cityBlock(root, scene, colors, useLampModels) {
   return {traffic,water,buildings};
 }
 const goalRings=new Map();
-function deliveryPoint(parent,x,z,color){
-  box(parent,paint.iron,x,.039,z,.13,.078,.10,true);
-  box(parent,paint.silver,x,.081,z,.136,.012,.105);
+function deliveryPoint(parent,x,z,color,street=false){
+  const base=street?.034:0;
+  box(parent,paint.iron,x,base+.039,z,.13,.078,.10,true);
+  box(parent,paint.silver,x,base+.081,z,.136,.012,.105);
   if(!goalRings.has(color))goalRings.set(color,new T.MeshBasicMaterial({color,transparent:true,opacity:.58,depthWrite:false}));
-  const ring=mesh(parent,rim,goalRings.get(color),x,.026,z,.26,.26,.26);
+  const ring=mesh(parent,street?thinRim:rim,goalRings.get(color),x,base+.026,z,.26,.26,.26);
   ring.rotation.x=-Math.PI/2;
 }
 const graphite=material(0x17202a,{metalness:.45,roughness:.36});
@@ -537,6 +540,18 @@ function setLighting(v,dark){
   ambient.intensity=salta?1.12:localCity(v.environment)?.88:dark?1.27:1.15;
   sun.color.setHex(hybrid?0xffdec0:dark?0xffd5ad:0xffc48f);
   sun.intensity=hybrid?1.84:salta?1.52:localCity(v.environment)?1.22:dark?.94:2;
+  if(hybrid){
+    andean.setAndeanDaylight(v.horizon,v.daylight);
+    const mid=(v.size-1)/2;
+    if(v.daylight){
+      world.fog.color.setHex(0xa2bbd4);world.fog.density=.0095;
+      world.environmentIntensity=.53;
+      ambient.color.setHex(0xe1edff);ambient.groundColor.setHex(0xb8a192);ambient.intensity=1.32;
+      sun.color.setHex(0xffe8ca);sun.intensity=2.65;
+      sun.position.set(mid-v.size*.62,v.size*.68,mid+v.size*.39);
+    }else sun.position.set(-v.size*.65,v.size*.88,v.size*.10);
+    v.renderer.shadowMap.needsUpdate=true;
+  }
 }
 function configure(v){
   const current=qualitySetting();
@@ -712,15 +727,37 @@ function updateCamera(v,now,landed){
     v.world.backgroundIntensity=look.sky;
   }
   const first=v.drones[0], yaw=first.model.rotation.y;
+  const hybrid=v.environment==="hybrid";
+  if(hybrid){
+    v.renderer.toneMapping=v.daylight?T.ACESFilmicToneMapping:cameraLooks[mode].toneMapping;
+    v.renderer.toneMappingExposure=v.daylight?1.03:cameraLooks[mode].exposure;
+  }
   center.set(0,0,0);
   for(const d of v.drones)center.add(d.model.position);
   center.divideScalar(v.drones.length);
   let active;
   if(mode==="fpv"){
     eye.copy(first.model.position);
-    eye.y=Math.max(flightAltitude,eye.y)+.11;
+    eye.y=Math.max(hybrid?saltaFlightAltitude:flightAltitude,eye.y)+.11;
     camera.position.copy(eye);
     camera.lookAt(aim.set(eye.x-Math.sin(yaw)*3,eye.y-(v.environment==="hybrid"?.64:.47),eye.z-Math.cos(yaw)*3));
+  }else if(mode==="chase"&&hybrid){
+    const leader=v.drones.find((_,i)=>!landed[i])??first;
+    const direction=leader.model.rotation.y;
+    aim.copy(leader.model.position);aim.y=Math.max(1.03,aim.y-.10);
+    camera.position.copy(leader.model.position);
+    camera.position.y=Math.max(saltaFlightAltitude,leader.model.position.y+.10);
+    for(const radius of [2.15,1.3,.65]){
+      let found=false;
+      for(const offset of [0,.72,-.72,1.5,-1.5,Math.PI]){
+        const angle=direction+offset;
+        eye.set(aim.x+Math.sin(angle)*radius,Math.max(1.57,leader.model.position.y+.14),aim.z+Math.cos(angle)*radius);
+        if(eye.x<-.43||eye.x>n-.57||eye.z<-.43||eye.z>n-.57||chaseBlocked(eye,[leader],v.buildings))continue;
+        camera.position.copy(eye);found=true;break;
+      }
+      if(found)break;
+    }
+    camera.lookAt(aim);
   }else if(mode==="chase"||lowAerial){
     swarmBounds.makeEmpty();
     active=v.drones.filter((_,i)=>!landed[i]);
@@ -755,7 +792,7 @@ function updateCamera(v,now,landed){
     else camera.position.set(mid+n*.28,n*.76,mid+n*.78);
     controls.update();
   }
-  if(mode==="chase"||lowAerial){
+  if((mode==="chase"&&!hybrid)||lowAerial){
     const alpha=changed||!v.cameraTime||reducedMotion.matches ? 1 :
       Math.max(.06,1-Math.exp(-Math.max(0,now-v.cameraTime)/135));
     camera.position.lerp(eye,alpha);controls.target.lerp(aim,alpha);
@@ -771,7 +808,7 @@ function updateCamera(v,now,landed){
   first.model.visible=mode!=="fpv";first.marker.visible=mode!=="fpv";
   if(mode==="fpv"){first.estimate.visible=false;first.estimateLink.visible=false;}
   if(v.bokeh){
-    v.bokeh.enabled=mode!=="top"&&mode!=="aerial";
+    v.bokeh.enabled=mode!=="top"&&mode!=="aerial"&&!(hybrid&&v.daylight);
     v.bokeh.uniforms.focus.value=mode==="fpv"?4:camera.position.distanceTo(center);
   }
   if(v.film)v.film.uniforms.time.value=Math.floor(now/45)%100;
@@ -799,7 +836,7 @@ function rebuildAirborne(v,frame,colors,dark,models){
 function rebuildSaltaPads(v,goals,colors){
   if(!v.saltaPads){v.saltaPads=new T.Group();v.city.add(v.saltaPads);}
   v.saltaPads.clear();
-  goals.forEach(([x,y],i)=>deliveryPoint(v.saltaPads,x,v.size-1-y,colors[i%colors.length]));
+  goals.forEach(([x,y],i)=>deliveryPoint(v.saltaPads,x,v.size-1-y,colors[i%colors.length],v.environment==="hybrid"));
 }
 function rebuild(v,scene,frame,colors,environment){
   v.city.traverse(o=>{
@@ -840,8 +877,8 @@ function rebuild(v,scene,frame,colors,environment){
       {overlay,models,low:v.level==="low",district:mapped?salta:null,hybrid:environment==="hybrid"})
     : cityBlock(v.city,scene,colors,v.level!=="low");
   if(mapped)rebuildSaltaPads(v,scene.goals,colors);
-  if(localCity(environment))andean.andeanHorizon(v.city,mid,mapped);
-  else if(!overlay)batchCity(v.city.children[0]);
+  v.horizon=localCity(environment)?andean.andeanHorizon(v.city,mid,mapped):null;
+  if(!localCity(environment)&&!overlay)batchCity(v.city.children[0]);
   v.traffic=traffic;v.buildings=buildings;v.streetModels=streetModels;
   v.cablePositions=cables;
   v.usesLampModels=v.level!=="low";
@@ -862,6 +899,7 @@ function rebuild(v,scene,frame,colors,environment){
   }
   rebuildAirborne(v,frame,colors,dark,models);
   v.sun.position.set(-n*.65,n*.88,n*.10);v.sun.target.position.set(mid,0,mid);
+  if(environment==="hybrid")setLighting(v,dark);
   Object.assign(v.sun.shadow.camera,{left:-n,right:n,top:n,bottom:-n,far:n*4});
   v.sun.shadow.camera.updateProjectionMatrix();
   v.renderer.shadowMap.needsUpdate=true;
@@ -928,19 +966,32 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
   configure(v);
   const environment=environmentSetting();
   updateScene(v,scene,frame,colors,environment);
+  const hybrid=environment==="hybrid";
+  if(hybrid){
+    const daylight=document.getElementById("flight-lighting")?.value!=="dusk";
+    if(v.daylight!==daylight){v.daylight=daylight;setLighting(v,true);}
+  }
   const u=fraction*fraction*(3-2*fraction), n=v.size;
   const xz=(a,b)=>[mix(a[0],b[0],u),n-1-mix(a[1],b[1],u)];
   v.drones.forEach((d,i)=>{
     const [x,z]=xz(prev.p[i],frame.p[i]), path=paths[i], arrived=frame.r[i];
     const a=faceHeading(path,length-2),b=faceHeading(path,length-1), delta=Math.atan2(Math.sin(b-a),Math.cos(b-a));
-    const h=mix(prev.r[i] ? .28 : flightAltitude,arrived ? .28 : flightAltitude,u)+(arrived?0:.046*Math.sin(now/173+i));
+    const altitude=hybrid?saltaFlightAltitude:flightAltitude;
+    const h=mix(prev.r[i] ? .28 : altitude,arrived ? .28 : altitude,u)+(arrived?0:.046*Math.sin(now/173+i));
     d.model.position.set(x,h,z);
     d.model.rotation.set(0,a+delta*u,Math.sin(u*Math.PI)*delta*.12,"YXZ");
     d.rotors.forEach((r,j)=>r.rotation.y=arrived?j:now*(j%2 ? .048 : -.048));
     d.discs.forEach(disc=>disc.visible=!arrived);
-    d.downlight.visible=!arrived&&v.level!=="low";
+    d.downlight.visible=!arrived&&v.level!=="low"&&!(hybrid&&v.daylight);
     d.marker.position.set(x,h-.14,z); d.marker.material.color.set(frame.hit?.[i]?0xff5036:d.color);
-    d.marker.material.opacity=frame.hit?.[i]?1:localCity(environment)&&cameraSetting()==="aerial"?.23:.65;
+    d.marker.material.opacity=frame.hit?.[i]?1:hybrid?.32:localCity(environment)&&cameraSetting()==="aerial"?.23:.65;
+    if(hybrid){
+      d.marker.geometry=d.estimate.geometry=thinRim;
+      d.marker.material.depthTest=true;
+      d.trail.material.opacity=.48;
+      d.lidar.children[0].material.opacity=.19;
+      d.estimate.material.opacity=.45;d.estimateLink.material.opacity=.34;
+    }
     d.marker.scale.setScalar(frame.hit?.[i] ? .48 : .35);
     const [ex,ez]=xz(prev.e[i],frame.e[i]);
     d.estimate.visible=d.estimateLink.visible=Math.hypot(ex-x,ez-z)>1e-5;
@@ -949,7 +1000,7 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
       const positions=d.estimateLink.geometry.attributes.position;
       positions.setXYZ(0,ex,.033,ez);positions.setXYZ(1,x,h-.14,z);positions.needsUpdate=true;
     }
-    d.shadow.position.set(x+.15,.017,z+.11); d.shadow.visible=!arrived;
+    d.shadow.position.set(x+.15,hybrid?.039:.017,z+.11); d.shadow.visible=!arrived;
     d.lidar.visible=!arrived&&radius!==null;d.lidar.position.set(x,.055,z);d.lidar.scale.setScalar((radius??0)+.5);
     if(d.lastPath!==path||d.lastLength!==length){
       const points=path.slice(0,length).map((p,k)=>new T.Vector3(p[0],.075+k*1e-5,n-1-p[1]));
@@ -968,7 +1019,7 @@ function drawFrame(v,scene,frame,prev,paths,colors,fraction,now,radius,contact,l
   for(const ring of v.cables??[])ring.visible=nearObstacle(ring.position,v.drones,landed);
   v.birds.forEach(({model,wings,ring,mixer},i)=>{
     const p=frame.d[i],a=prev.d[i]||p,[x,z]=xz(a,p);
-    model.position.set(x,1.7+.14*Math.sin(now/210+i),z);
+    model.position.set(x,(hybrid?1.26:1.7)+.14*Math.sin(now/210+i),z);
     if(ring)ring.visible=nearObstacle(model.position,v.drones,landed);
     if(a[0]!==p[0]||a[1]!==p[1])model.rotation.y=Math.atan2(a[0]-p[0],p[1]-a[1]);
     wings.forEach((w,j)=>w.rotation.z=Math.sin(now/92+i)*.7*(j?1:-1));

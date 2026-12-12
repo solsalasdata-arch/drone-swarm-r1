@@ -395,6 +395,12 @@ const docs = process.argv[1], url=pathToFileURL(docs+'/vendor/three.module.min.j
   const [outside]=scaleFootprint(shape(60,90),mid),[inside]=scaleFootprint(shape(240,275),mid);
   assert(outsideFlightArea(outside,n));
   assert(!outsideFlightArea(inside,n));
+  const [nearFacade]=scaleFootprint(shape(294.75,300),mid,9);
+  const [pastFacade]=scaleFootprint(shape(310,320),mid,9);
+  assert.equal(nearFacade[0][0]-mid,6.75);
+  assert(outsideFlightArea(nearFacade,n));
+  assert(!outsideFlightArea(nearFacade,n,1.34));
+  assert(outsideFlightArea(pastFacade,n,1.34));
   const [rect]=[[[0,0],[1,0],[1,.6],[0,.6]]];
   const fit=fitStreetModel([rect],[[0,-.3,1,-.3]]);
   assert(fit&&fit.w<1&&fit.d<.6&&Math.abs(fit.turn)===Math.PI);
